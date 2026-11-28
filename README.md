@@ -1,24 +1,28 @@
 # TierPOP
 
-TierPOP is an independent Windows desktop tier-list maker. The local v0.4.4 source package includes the editor, tests, icon assets, and a Windows GitHub Actions build workflow.
-
-This project is not affiliated with TierMaker and does not use TierMaker's code, branding, or template library.
+TierPOP is an independent Windows desktop tier-list maker. It is not affiliated with TierMaker and does not use TierMaker's code, branding, or template library.
 
 ## Build status
 
-The Windows workflow is prepared, but the complete source bundle has **not yet been uploaded to this repository**. Do not run the workflow yet; it will stop at source verification until all 18 verified source chunks are present.
+The complete v0.4.4 source bundle is stored in this repository as 18 Base64 chunks under `source/chunks/` and `source/fragments/`. The Windows workflow reconstructs the ZIP and verifies its SHA-256 checksum.
 
-When the source is ready, the workflow will verify the archive checksum, install Python dependencies on a hosted Windows runner, run the test suite and GUI smoke test, build `TierPOP.exe` with PyInstaller, then upload the executable as a GitHub Actions artifact.
+The workflow publishes the verified source ZIP as the `TierPOP-Source` artifact before installing dependencies or packaging the app. This means the source can still be downloaded and inspected even if a later test or Windows packaging step fails.
 
-You do not need C++, Python, Visual Studio, or a compiler installed on your Windows PC. Core TierPOP editing works offline and does not require an account.
+After a successful Windows build, the workflow also publishes:
 
-## Local source package
+- `TierPOP-Windows` — contains `TierPOP.exe`
 
-The currently verified source archive is available from the ChatGPT conversation as **TierPOP v0.4.4 source ZIP**. The local source suite passed 53 tests. The Windows GUI and EXE still need to be tested on GitHub Actions.
+Check the [Actions tab](https://github.com/ThunderZyro/TierPOP/actions) and open the latest successful run to download its artifacts. The workflow compiles the Python sources, runs the unit tests, builds the executable with PyInstaller, and verifies that the EXE exists before upload.
 
-## Current release
+The executable is built on GitHub's hosted Windows runner, so you do not need C++, Python, Visual Studio, or a compiler installed on your PC. TierPOP's core editing features work offline and do not require an account.
+
+## Current version
 
 - Version: v0.4.4
 - Target: Windows 10/11 x64
-- Expected output: `TierPOP.exe`
-- Build status: not yet produced
+- Executable: `TierPOP.exe`
+- Build workflow: [Build TierPOP for Windows](https://github.com/ThunderZyro/TierPOP/actions/workflows/build-windows.yml)
+
+## Development
+
+The source archive contains the editor, tests, icon assets, and build workflow. The workflow is the authoritative check for source integrity, tests, and Windows packaging.
