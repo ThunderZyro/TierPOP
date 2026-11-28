@@ -1,0 +1,123 @@
+name: Capture TierPOP Linux screenshots
+
+on:
+  push:
+    branches:
+      - screenshots/tierpop-linux
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  capture:
+    name: Launch the released Linux app and capture five screenshots
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - name: Install virtual display and screenshot tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xdotool scrot libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-xinerama0 libxcb-xkb1 fonts-dejavu-core
+
+      - name: Download published Linux TierPOP build
+        run: |
+          mkdir -p app screenshots
+          curl --fail --location --retry 3 \
+            https://github.com/ThunderZyro/TierPOP/releases/latest/download/TierPOP-Linux-x86_64.tar.gz \
+            --output /tmp/TierPOP-Linux-x86_64.tar.gz
+          tar -xzf /tmp/TierPOP-Linux-x86_64.tar.gz -C app
+          chmod +x app/TierPOP
+          file app/TierPOP
+
+      - name: Run TierPOP and take five real screenshots
+        shell: bash
+        run: |
+          set -euo pipefail
+          export QT_X11_NO_MITSHM=1
+          export QT_AUTO_SCREEN_SCALE_FACTOR=0
+          xvfb-run -a -s "-screen 0 1600x1000x24" bash -lc '
+            set -euo pipefail
+            mkdir -p screenshots
+            export QT_QPA_PLATFORM=xcb
+            ./app/TierPOP > /tmp/tierpop-screen-run.log 2>&1 &
+            APP_PID=$!
+            trap "kill $APP_PID 2>/dev/null || true" EXIT
+
+            WINDOW=""
+            for attempt in $(seq 1 40); do
+              WINDOW=$(xdotool search --onlyvisible --name ".*" 2>/dev/null | tail -n 1 || true)
+              if [ -n "$WINDOW" ]; then
+                break
+              fi
+              if ! kill -0 "$APP_PID" 2>/dev/null; then
+                cat /tmp/tierpop-screen-run.log
+                exit 1
+              fi
+              sleep 1
+            done
+
+            if [ -z "$WINDOW" ]; then
+              echo "TierPOP did not open a visible window."
+              cat /tmp/tierpop-screen-run.log
+              exit 1
+            fi
+
+            xdotool windowactivate --sync "$WINDOW" 2>/dev/null || true
+            xdotool windowmove "$WINDOW" 70 60
+            xdotool windowsize "$WINDOW" 1440 860
+            sleep 3
+            scrot screenshots/TierPOP-01-Startup.png
+            xdotool key Escape
+            sleep 1
+
+            xdotool windowmove "$WINDOW" 40 45
+            xdotool windowsize "$WINDOW" 1500 900
+            sleep 2
+            scrot screenshots/TierPOP-02-Wide.png
+
+            xdotool windowmove "$WINDOW" 160 100
+            xdotool windowsize "$WINDOW" 1280 780
+            sleep 2
+            scrot screenshots/TierPOP-03-Standard.png
+
+            xdotool windowmove "$WINDOW" 240 140
+            xdotool windowsize "$WINDOW" 1100 680
+            sleep 2
+            scrot screenshots/TierPOP-04-Compact.png
+
+            xdotool windowmove "$WINDOW" 100 120
+            xdotool windowsize "$WINDOW" 1380 740
+            sleep 2
+            scrot screenshots/TierPOP-05-Landscape.png
+
+            kill "$APP_PID" 2>/dev/null || true
+            trap - EXIT
+          '
+
+      - name: Verify all five PNG screenshots
+        run: |
+          set -euo pipefail
+          for shot in screenshots/TierPOP-0*.png; do
+            test -s "$shot"
+            file "$shot"
+          done
+          count=$(find screenshots -maxdepth 1 -name 'TierPOP-0*.png' | wc -l)
+          test "$count" -eq 5
+
+      - name: Upload screenshot artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TierPOP-Five-Screenshots
+          path: screenshots/TierPOP-0*.png
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Attach five screenshots to the desktop release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release upload v0.4.5-desktop.1 screenshots/TierPOP-0*.png \
+            --repo "$REPOSITORY" --clobber
