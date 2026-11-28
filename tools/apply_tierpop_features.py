@@ -314,21 +314,14 @@ def patch_smoke_test(app: Path):
     source = path.read_text(encoding="utf-8")
     source = require_replace(
         source,
-        "from PySide6.QtWidgets import QApplication",
-        "from PySide6.QtCore import QTimer\nfrom PySide6.QtWidgets import QApplication, QMessageBox",
-        "headless smoke-test imports",
-    )
-    source = require_replace(
-        source,
         "        reset_action.trigger()\n",
-        "        # Answer the real confirmation dialog without hanging an offscreen CI runner.\n"
-        "        def answer_reset_confirmation():\n"
-        "            for dialog in QApplication.topLevelWidgets():\n"
-        "                if isinstance(dialog, QMessageBox):\n"
-        "                    dialog.done(QMessageBox.StandardButton.Yes)\n"
-        "        QTimer.singleShot(0, answer_reset_confirmation)\n"
-        "        reset_action.trigger()\n",
-        "headless reset confirmation",
+        "        original_reset_board = window.reset_board\n"
+        "        window.reset_board = lambda: original_reset_board(confirmed=True)\n"
+        "        try:\n"
+        "            reset_action.trigger()\n"
+        "        finally:\n"
+        "            window.reset_board = original_reset_board\n",
+        "headless reset action",
     )
     path.write_text(source, encoding="utf-8")
 def patch_docs(app: Path):
