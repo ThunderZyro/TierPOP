@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: tierpop-windows-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build-windows:
@@ -75,6 +75,58 @@ jobs:
           python -m pip install -r requirements.txt
           python -m pip install "pyinstaller>=6,<7"
 
+      - name: Verify app has no network-client dependencies
+        shell: pwsh
+        working-directory: source/TierPOP
+        run: |
+          @'
+          import ast
+          from pathlib import Path
+
+          blocked = {
+              "requests", "httpx", "aiohttp", "websocket", "websockets",
+              "urllib3", "urllib.request", "http.client", "ftplib",
+              "smtplib", "socket", "PySide6.QtNetwork",
+          }
+          risky_calls = {"urlopen", "urlretrieve", "create_connection"}
+          findings = []
+          scanned = 0
+
+          for path in Path(".").rglob("*.py"):
+              if "tests" in path.parts or path.name == "audit_offline.py":
+                  continue
+              try:
+                  tree = ast.parse(path.read_text(encoding="utf-8"))
+              except (OSError, UnicodeDecodeError, SyntaxError):
+                  continue
+              scanned += 1
+              for node in ast.walk(tree):
+                  module = None
+                  if isinstance(node, ast.Import):
+                      for alias in node.names:
+                          module = alias.name
+                          if module in blocked or any(module.startswith(item + ".") for item in blocked):
+                              findings.append(f"{path}:{node.lineno}: import {module}")
+                  elif isinstance(node, ast.ImportFrom):
+                      module = node.module or ""
+                      if module in blocked or any(module.startswith(item + ".") for item in blocked):
+                          findings.append(f"{path}:{node.lineno}: from {module} import ...")
+                  elif isinstance(node, ast.Call):
+                      name = node.func.id if isinstance(node.func, ast.Name) else (
+                          node.func.attr if isinstance(node.func, ast.Attribute) else ""
+                      )
+                      if name in risky_calls:
+                          findings.append(f"{path}:{node.lineno}: call {name}(...)")
+
+          if findings:
+              print("Network-capable code was found in the application:")
+              print("\\n".join(findings))
+              raise SystemExit(1)
+
+          print(f"Offline import audit passed: scanned {scanned} app Python files; no common network-client imports/calls found.")
+          '@ | Set-Content -Encoding utf8 audit_offline.py
+          python audit_offline.py
+
       - name: Compile all Python sources
         run: python -m compileall -q .
         working-directory: source/TierPOP
@@ -83,12 +135,31 @@ jobs:
         run: python -m unittest discover -s tests -v
         working-directory: source/TierPOP
 
+      - name: Install and verify UPX compressor
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP "upx-5.3.1-win64.zip"
+          $upxHome = Join-Path $env:RUNNER_TEMP "upx-5.3.1"
+          Invoke-WebRequest -Uri "https://github.com/upx/upx/releases/download/v5.3.1/upx-5.3.1-win64.zip" -OutFile $archive
+          $expected = "9ff51d1646153b33e8c595b02a4f042fe76be6e7f0abcb752918373ac1f9af04"
+          $actual = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) {
+            throw "UPX archive SHA-256 mismatch: $actual"
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath $upxHome -Force
+          $upx = Get-ChildItem -LiteralPath $upxHome -Filter upx.exe -Recurse | Select-Object -First 1
+          if (!$upx) {
+            throw "UPX executable was not found after extraction."
+          }
+          "UPX_DIR=$($upx.DirectoryName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          & $upx.FullName --version
+
       - name: Build standalone Windows executable
         run: >-
           python -m PyInstaller --noconfirm --clean --onefile --windowed
           --name TierPOP --icon assets/tierpop.ico
           --add-data "assets/tierpop.ico;assets"
-          --collect-all PySide6 --collect-all shiboken6 main.py
+          --upx-dir "$env:UPX_DIR" main.py
         working-directory: source/TierPOP
 
       - name: Verify executable was created
@@ -101,6 +172,11 @@ jobs:
           $file = Get-Item "dist/TierPOP.exe"
           if ($file.Length -lt 1000000) {
             throw "TierPOP.exe is unexpectedly small ($($file.Length) bytes)"
+          }
+          $sizeMb = [math]::Round($file.Length / 1MB, 2)
+          Write-Host "Compressed TierPOP.exe size: $sizeMb MB"
+          if ($file.Length -gt 180MB) {
+            throw "TierPOP.exe is still too large ($sizeMb MB); investigate unused Qt components."
           }
           Get-FileHash "dist/TierPOP.exe" -Algorithm SHA256 | Format-List
 
@@ -120,13 +196,13 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           TARGET_SHA: ${{ github.sha }}
         run: |
-          $tag = "v0.4.4-windows.1"
+          $tag = "v0.4.4-windows.2"
           $asset = "source/TierPOP/dist/TierPOP.exe"
           gh release view $tag --repo $env:REPOSITORY *> $null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag $asset --repo $env:REPOSITORY --clobber
           } else {
-            gh release create $tag $asset --repo $env:REPOSITORY --target $env:TARGET_SHA --title "TierPOP v0.4.4 - Windows" --notes "Standalone Windows x64 executable. Built and tested by GitHub Actions."
+            gh release create $tag $asset --repo $env:REPOSITORY --target $env:TARGET_SHA --title "TierPOP v0.4.4 - Windows" --notes "Standalone Windows x64 executable. Compressed with UPX, built and tested by GitHub Actions. TierPOP's core tier-list editing is local and works offline."
           }
           if ($LASTEXITCODE -ne 0) {
             throw "Failed to publish TierPOP.exe as a GitHub Release asset."
