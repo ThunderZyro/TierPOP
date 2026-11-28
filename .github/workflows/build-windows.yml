@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: tierpop-windows-${{ github.ref }}
@@ -104,10 +104,30 @@ jobs:
           }
           Get-FileHash "dist/TierPOP.exe" -Algorithm SHA256 | Format-List
 
-      - name: Upload Windows executable
+      - name: Upload Windows executable artifact
         uses: actions/upload-artifact@v4
         with:
           name: TierPOP-Windows
           path: source/TierPOP/dist/TierPOP.exe
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish direct EXE download
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          $tag = "v0.4.4-windows.1"
+          $asset = "source/TierPOP/dist/TierPOP.exe"
+          gh release view $tag --repo $env:REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $asset --repo $env:REPOSITORY --clobber
+          } else {
+            gh release create $tag $asset --repo $env:REPOSITORY --target $env:TARGET_SHA --title "TierPOP v0.4.4 - Windows" --notes "Standalone Windows x64 executable. Built and tested by GitHub Actions."
+          }
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to publish TierPOP.exe as a GitHub Release asset."
+          }
