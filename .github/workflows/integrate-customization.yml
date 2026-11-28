@@ -64,6 +64,11 @@ jobs:
           print(f"Original source verified: {len(archive)} bytes, SHA-256 {actual}")
           PY
 
+      - name: Install Linux Qt runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libopengl0
+
       - name: Install Qt dependencies
         working-directory: work/TierPOP
         run: |
