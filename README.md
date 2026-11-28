@@ -49,7 +49,7 @@ Your operating system may still use its own network services, and downloading up
 
 ## Build status
 
-The complete v0.4.4 source bundle is stored in this repository as 18 Base64 chunks under `source/chunks/` and `source/fragments/`. The workflow reconstructs the ZIP and verifies its SHA-256 checksum before building.
+The complete v0.5.0 source bundle is stored in this repository as 21 Base64 chunks under `source/chunks/` and `source/fragments/`. The workflow reconstructs the ZIP and verifies its SHA-256 checksum before building.
 
 GitHub Actions builds and tests four native targets:
 
