@@ -49,7 +49,7 @@ jobs:
 
           root = Path("source")
           parts = []
-          for index in range(18):
+          for index in sorted({int(p.stem.split('_')[-1]) for p in (root / 'chunks').glob('part_*.b64')} | {int(p.name.split('_')[-1]) for p in (root / 'fragments').glob('part_*')}):
               full = root / "chunks" / f"part_{index:03d}.b64"
               if full.exists():
                   parts.append(full.read_text(encoding="ascii").strip())
@@ -60,7 +60,7 @@ jobs:
               parts.append("".join(p.read_text(encoding="ascii").strip() for p in fragments))
 
           archive = base64.b64decode("".join(parts), validate=True)
-          expected = "314934eb86bf16d7f0fd86da5c9f358ff7ee8fe192c8da9c68e052eca9416ac7"
+          expected = "ba3c83aa72235e25fd8bf5631b967d291b995526bf892b1446c37e35a61c3158"
           actual = hashlib.sha256(archive).hexdigest()
           if actual != expected:
               raise SystemExit(f"Source archive SHA-256 mismatch: {actual}")
@@ -297,12 +297,12 @@ jobs:
           TARGET_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          tag="v0.4.5-desktop.1"
+          tag="v0.5.0-desktop.1"
           if gh release view "$tag" --repo "$REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$tag" release-assets/* --repo "$REPOSITORY" --clobber
           else
             gh release create "$tag" release-assets/* --repo "$REPOSITORY" \
               --target "$TARGET_SHA" \
-              --title "TierPOP v0.4.5 - Windows, Linux and macOS" \
-              --notes "Standalone TierPOP desktop downloads for Windows x64, Linux x86_64, macOS Apple Silicon and macOS Intel. Core tier-list editing is local and works offline. The macOS app is not notarized; on first launch, Control-click the app and choose Open if Gatekeeper blocks it."
+              --title "TierPOP v0.5.0 - Fully customizable desktop edition" \
+              --notes "TierPOP v0.5.0 standalone desktop downloads for Windows x64, Linux x86_64, macOS Apple Silicon and macOS Intel. Includes a paginated Image Library, Google Images search shortcuts, Minecraft/game character catalogues, and a customizable Design Studio. Core tier-list editing is local and works offline. The macOS app is not notarized; on first launch, Control-click the app and choose Open if Gatekeeper blocks it."
           fi
