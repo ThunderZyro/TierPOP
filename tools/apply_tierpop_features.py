@@ -314,9 +314,8 @@ def patch_smoke_test(app: Path):
     source = path.read_text(encoding="utf-8")
     source = require_replace(
         source,
-        "from PySide6.QtGui import QColor, QGuiApplication, QImage\\nfrom PySide6.QtWidgets import QApplication",
-        "from PySide6.QtCore import QTimer\\nfrom PySide6.QtGui import QColor, QGuiApplication, QImage\\n"
-        "from PySide6.QtWidgets import QApplication, QMessageBox",
+        "from PySide6.QtWidgets import QApplication",
+        "from PySide6.QtCore import QTimer\\nfrom PySide6.QtWidgets import QApplication, QMessageBox",
         "headless smoke-test imports",
     )
     source = require_replace(
