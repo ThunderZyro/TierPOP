@@ -52,6 +52,14 @@ jobs:
           New-Item -ItemType Directory -Force source | Out-Null
           Expand-Archive -LiteralPath TierPOP-source.zip -DestinationPath source
 
+      - name: Upload verified source bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: TierPOP-Source
+          path: TierPOP-source.zip
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -101,13 +109,5 @@ jobs:
         with:
           name: TierPOP-Windows
           path: source/TierPOP/dist/TierPOP.exe
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Upload source bundle
-        uses: actions/upload-artifact@v4
-        with:
-          name: TierPOP-Source
-          path: TierPOP-source.zip
           if-no-files-found: error
           retention-days: 30
