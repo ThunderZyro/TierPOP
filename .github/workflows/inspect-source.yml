@@ -75,7 +75,8 @@ jobs:
         working-directory: source/TierPOP
         shell: pwsh
         run: |
-          python -m PyInstaller --noconfirm --clean --onefile --windowed --name TierPOP --icon assets/tierpop.ico --add-data "assets/tierpop.ico;assets" --upx-dir "$env:UPX_DIR" --distpath dist-baseline --workpath build-baseline --specpath spec-baseline main.py
+          $asset = (Resolve-Path "assets/tierpop.ico").Path
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name TierPOP --icon "$asset" --add-data "$asset;assets" --upx-dir "$env:UPX_DIR" --distpath dist-baseline --workpath build-baseline --specpath spec-baseline main.py
           $file = Get-Item "dist-baseline/TierPOP.exe"
           Write-Host "BASELINE_BYTES=$($file.Length)"
           Get-FileHash "dist-baseline/TierPOP.exe" -Algorithm SHA256 | Format-List
@@ -92,7 +93,8 @@ jobs:
             "PySide6.QtSerialPort", "PySide6.QtSpatialAudio", "PySide6.QtSql", "PySide6.QtStateMachine", "PySide6.QtSvg", "PySide6.QtSvgWidgets", "PySide6.QtTest",
             "PySide6.QtTextToSpeech", "PySide6.QtWebChannel", "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtWebSockets", "PySide6.QtXml"
           )
-          $args = @("--noconfirm","--clean","--onefile","--windowed","--name","TierPOP","--icon","assets/tierpop.ico","--add-data","assets/tierpop.ico;assets","--upx-dir",$env:UPX_DIR,"--distpath","dist-slim","--workpath","build-slim","--specpath","spec-slim")
+          $asset = (Resolve-Path "assets/tierpop.ico").Path
+          $args = @("--noconfirm","--clean","--onefile","--windowed","--name","TierPOP","--icon",$asset,"--add-data","$asset;assets","--upx-dir",$env:UPX_DIR,"--distpath","dist-slim","--workpath","build-slim","--specpath","spec-slim")
           foreach ($module in $unusedQt) { $args += @("--exclude-module",$module) }
           $args += "main.py"
           python -m PyInstaller @args
