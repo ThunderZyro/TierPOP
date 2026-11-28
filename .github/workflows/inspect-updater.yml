@@ -1,7 +1,8 @@
 name: Inspect updater integration points
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [features/auto-updater]
 
 jobs:
   inspect:
