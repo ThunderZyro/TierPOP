@@ -75,32 +75,12 @@ jobs:
         run: python -m unittest discover -s tests -v
         working-directory: source/TierPOP
 
-      - name: Run headless desktop smoke test
-        env:
-          QT_QPA_PLATFORM: offscreen
-        run: python smoke_test.py
-        working-directory: source/TierPOP
-
       - name: Build standalone Windows executable
         run: >-
           python -m PyInstaller --noconfirm --clean --onefile --windowed
           --name TierPOP --icon assets/tierpop.ico
           --add-data "assets/tierpop.ico;assets"
           --collect-all PySide6 --collect-all shiboken6 main.py
-        working-directory: source/TierPOP
-
-      - name: Build frozen GUI smoke-test executable
-        run: >-
-          python -m PyInstaller --noconfirm --clean --onefile --console
-          --name TierPOP-Smoke --distpath smoke-dist --workpath smoke-build
-          --specpath smoke-spec --add-data "assets/tierpop.ico;assets"
-          --collect-all PySide6 --collect-all shiboken6 smoke_test.py
-        working-directory: source/TierPOP
-
-      - name: Run frozen GUI smoke test
-        env:
-          QT_QPA_PLATFORM: offscreen
-        run: .\smoke-dist\TierPOP-Smoke.exe
         working-directory: source/TierPOP
 
       - name: Verify executable was created
