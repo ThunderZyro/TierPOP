@@ -1,69 +1,49 @@
-# TierPOP
+# TierPOP 🎯
 
-TierPOP is an independent desktop tier-list maker. It is not affiliated with TierMaker and does not use TierMaker's code, branding, or template library.
+**Make a tier list. Defend your questionable opinions.**
 
-## v0.5.1 — Automatic updater
+TierPOP is a free desktop app for ranking images and text. Drag things around, make tiers, export your masterpiece. Very scientific.
 
-TierPOP now checks the official GitHub release feed every 10 days, downloads the correct package for the current platform, verifies its SHA-256 digest, and offers to restart to install it. Manual checks are available under Help.
+[![Build](https://github.com/ThunderZyro/TierPOP/actions/workflows/build-windows.yml/badge.svg?branch=main)](https://github.com/ThunderZyro/TierPOP/actions/workflows/build-windows.yml)
+[**⬇ Download the latest version**](https://github.com/ThunderZyro/TierPOP/releases/latest)
 
-## v0.5.0 — Image Library and Design Studio
+## What it does
 
-TierPOP now includes a paginated image catalogue with Minecraft entities and game characters, Google Images search shortcuts, local image importing, and a Design Studio for custom palettes, fonts, image fitting, borders, and rounded corners. Saved projects and templates retain their design settings.
+- **Drag and drop** images into your own ranking tiers.
+- **Add stuff** from your computer, the built-in image library, or as text.
+- **Make it yours** with custom colors, fonts, borders, and layouts.
+- **Save your work** as projects or reusable templates.
+- **Undo mistakes**. We all have those.
+- **Export a PNG** and show everyone how wrong they are.
 
-## Downloads
+## Get it
 
-Choose your operating system. These links download the actual app package directly from the latest GitHub Release.
+| Your computer | Download |
+|---|---|
+| Windows 10/11 · 64-bit | [TierPOP.exe](https://github.com/ThunderZyro/TierPOP/releases/latest/download/TierPOP-Windows-x64.exe) |
+| Linux · x86_64 | [TierPOP for Linux](https://github.com/ThunderZyro/TierPOP/releases/latest/download/TierPOP-Linux-x86_64.tar.gz) |
+| macOS · Apple Silicon | [TierPOP for Apple Silicon](https://github.com/ThunderZyro/TierPOP/releases/latest/download/TierPOP-macOS-AppleSilicon.zip) |
+| macOS · Intel | [TierPOP for Intel](https://github.com/ThunderZyro/TierPOP/releases/latest/download/TierPOP-macOS-Intel.zip) |
 
-- **Linux (Ubuntu 22.04+ · x86_64):** [Download TierPOP for Linux](https://github.com/ThunderZyro/TierPOP/releases/latest/download/TierPOP-Linux-x86_64.tar.gz)
-- **Windows (10/11 · x64):** [Download TierPOP for Windows](https://github.com/ThunderZyro/TierPOP/releases/latest/download/TierPOP-Windows-x64.exe)
-- **Mac (Apple Silicon · M1/M2/M3/M4):** [Download TierPOP for Apple Silicon](https://github.com/ThunderZyro/TierPOP/releases/latest/download/TierPOP-macOS-AppleSilicon.zip)
-- **Mac (Intel · x86_64):** [Download TierPOP for Intel Mac](https://github.com/ThunderZyro/TierPOP/releases/latest/download/TierPOP-macOS-Intel.zip)
+### Start it
 
-The links above always point to the latest published desktop release. Clicking one downloads that platform's package; the browser may place it in your Downloads folder or ask where to save it.
+- **Windows:** Download the EXE and double-click it.
+- **Linux:** Extract the archive, open a terminal in the folder, then run `chmod +x TierPOP && ./TierPOP`.
+- **macOS:** Open the ZIP and move `TierPOP.app` to Applications. The app is not notarized; on first launch, Control-click it, choose **Open**, and confirm.
 
-## Installing and launching
+## The boring-but-useful bits
 
-### Windows 10/11
+- Your projects stay on your computer. The editor works offline.
+- An internet connection is only needed for downloads, image search links, and update checks.
+- TierPOP is an independent project. It is **not affiliated with TierMaker** and does not use its code or branding.
+- Licensed under the [Unlicense](LICENSE).
 
-1. Download `TierPOP-Windows-x64.exe`.
-2. Double-click it to launch TierPOP.
+## Building it
 
-### Linux
+GitHub Actions tests and builds TierPOP for Windows, Linux, and both Mac types.
 
-1. Download and extract `TierPOP-Linux-x86_64.tar.gz`.
-2. Open a terminal in the extracted folder.
-3. Run:
+[See build and test runs](https://github.com/ThunderZyro/TierPOP/actions/workflows/build-windows.yml).
 
-   ```bash
-   chmod +x TierPOP
-   ./TierPOP
-   ```
+---
 
-### macOS
-
-1. Download the ZIP matching your Mac's processor (Apple Silicon or Intel).
-2. Open the ZIP and move `TierPOP.app` to Applications.
-3. The app is not notarized with an Apple Developer ID. On first launch, Control-click `TierPOP.app`, choose **Open**, then confirm **Open** if macOS blocks an unidentified developer app.
-
-## Offline and privacy
-
-TierPOP's core tier-list editor runs locally on your computer. It does not require an account, a hosted website, or a remote application server. The source is checked during each build for common network-client imports, and the platform packages are built natively on their target operating systems.
-
-Your operating system may still use its own network services, and downloading updates requires an internet connection.
-
-## Build status
-
-The complete v0.5.1 source bundle is stored in this repository as 23 Base64 chunks under `source/chunks/` and `source/fragments/`. The workflow reconstructs the ZIP and verifies its SHA-256 checksum before building.
-
-GitHub Actions builds and tests four native targets:
-
-- Windows 10/11 x64 (`TierPOP.exe`)
-- Linux x86_64 (`TierPOP`)
-- macOS Apple Silicon ARM64 (`TierPOP.app`)
-- macOS Intel x86_64 (`TierPOP.app`)
-
-All platform builds must pass before the release workflow publishes the direct downloads.
-
-## Development
-
-The source archive contains the editor, tests, icon assets, and build workflow. See the [Build TierPOP workflow](https://github.com/ThunderZyro/TierPOP/actions/workflows/build-windows.yml) for build and test results.
+Made for ranking things that absolutely needed ranking.
