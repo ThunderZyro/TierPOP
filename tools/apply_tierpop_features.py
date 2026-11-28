@@ -22,16 +22,15 @@ def patch_main(app: Path):
     source = require_replace(source, 'APP_VERSION = "0.4.4"', f'APP_VERSION = "{NEW_VERSION}"', "app version")
 
     import_anchor = ")\n\nfrom PySide6.QtCore import"
-    import_block = """)
-from tierpop_features import (
-    ImageLibraryDialog,
-    DesignStudioDialog,
-    custom_stylesheet,
-    load_design_config,
-    normalize_design_config,
-)
-
-from PySide6.QtCore import"""
+    import_block = (
+        ")\n\nfrom tierpop_features import (\n"
+        "    ImageLibraryDialog,\n"
+        "    DesignStudioDialog,\n"
+        "    custom_stylesheet,\n"
+        "    load_design_config,\n"
+        "    normalize_design_config,\n"
+        ")\n\nfrom PySide6.QtCore import"
+    )
     source = require_replace(source, import_anchor, import_block, "feature module import")
 
     source = require_replace(
@@ -218,11 +217,12 @@ from PySide6.QtCore import"""
     source = require_replace(source, old_palette, new_palette, "export color palette")
 
     source = require_replace(source, 'QFont("Segoe UI", scaled(27), QFont.Weight.Black)', 'QFont(heading_font, scaled(27), QFont.Weight.Black)', "export watermark font")
-    source = require_replace(source, 'QFont("Segoe UI", scaled(22), QFont.Weight.Bold)', 'QFont(heading_font, scaled(22), QFont.Weight.Bold)', "export title font")
+    source = require_replace(source, 'QFont("Segoe UI", scaled(22), QFont.Weight.Bold)', 'QFont(heading_font, scaled(22), QFont.Weight.Bold)', "export title font", expected=1)
+    source = require_replace(source, 'QFont("Segoe UI", scaled(22), QFont.Weight.Bold)', 'QFont(body_font, scaled(22), QFont.Weight.Bold)', "export text tile font", expected=1)
     source = require_replace(source, 'QFont("Segoe UI", scaled(9))', 'QFont(body_font, scaled(9))', "export watermark detail font")
     source = require_replace(source, 'QFont("Segoe UI", scaled(20 if len(tier["label"]) > 5 else 24), QFont.Weight.Black)', 'QFont(body_font, scaled(20 if len(tier["label"]) > 5 else 24), QFont.Weight.Black)', "export tier label font")
     source = require_replace(source, 'QFont("Segoe UI", scaled(13), QFont.Weight.Bold)', 'QFont(body_font, scaled(13), QFont.Weight.Bold)', "export image placeholder font")
-    source = require_replace(source, 'QFont("Segoe UI", scaled(22), QFont.Weight.Bold)', 'QFont(body_font, scaled(22), QFont.Weight.Bold)', "export text tile font")
+
     source = require_replace(source, 'QFont("Segoe UI", scaled(8))', 'QFont(body_font, scaled(8))', "export tile caption font")
     source = require_replace(
         source,
