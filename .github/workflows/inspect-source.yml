@@ -1,0 +1,51 @@
+name: Inspect TierPOP source for customization work
+
+on:
+  push:
+    branches:
+      - screenshots/tierpop-linux
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reconstruct source archive
+        shell: bash
+        run: |
+          python - <<'PY'
+          import base64, hashlib, zipfile
+          from pathlib import Path
+
+          root = Path("source")
+          parts = []
+          for index in range(18):
+              full = root / "chunks" / f"part_{index:03d}.b64"
+              if full.exists():
+                  parts.append(full.read_text(encoding="ascii").strip())
+                  continue
+              fragments = sorted((root / "fragments" / f"part_{index:03d}").glob("*.b64"))
+              if not fragments:
+                  raise SystemExit(f"Missing chunk {index:03d}")
+              parts.append("".join(p.read_text(encoding="ascii").strip() for p in fragments))
+          archive = base64.b64decode("".join(parts), validate=True)
+          actual = hashlib.sha256(archive).hexdigest()
+          expected = "314934eb86bf16d7f0fd86da5c9f358ff7ee8fe192c8da9c68e052eca9416ac7"
+          if actual != expected:
+              raise SystemExit(f"SHA mismatch: {actual}")
+          with zipfile.ZipFile(__import__("io").BytesIO(archive)) as z:
+              z.extractall("source-unpacked")
+          print("SOURCE TREE")
+          for p in sorted(Path("source-unpacked").rglob("*")):
+              if p.is_file():
+                  print(f"{p} ({p.stat().st_size} bytes)")
+          print("\\nPYTHON SOURCES")
+          for p in sorted(Path("source-unpacked").rglob("*.py")):
+              print(f"\\n===== FILE: {p} =====")
+              print(p.read_text(encoding="utf-8"))
+          for name in ("requirements.txt", "README.md", "pyproject.toml", "setup.cfg"):
+              for p in Path("source-unpacked").rglob(name):
+                  print(f"\\n===== FILE: {p} =====")
+                  print(p.read_text(encoding="utf-8"))
+          PY
