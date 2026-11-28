@@ -1,0 +1,42 @@
+name: Inspect TierPOP source
+on:
+  push:
+    branches: [feat/v0.6.0]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reconstruct source and inspect files
+        shell: bash
+        run: |
+          python - <<'PY'
+          import base64, hashlib, zipfile
+          from pathlib import Path
+          root=Path("source"); parts=[]
+          indices=sorted({int(p.stem.split('_')[-1]) for p in (root/'chunks').glob('part_*.b64')} | {int(p.name.split('_')[-1]) for p in (root/'fragments').glob('part_*')})
+          for i in indices:
+              full=root/'chunks'/f"part_{i:03d}.b64"
+              if full.exists(): parts.append(full.read_text().strip()); continue
+              fragments=sorted((root/'fragments'/f"part_{i:03d}").glob("*.b64"))
+              parts.append("".join(p.read_text().strip() for p in fragments))
+          archive=base64.b64decode("".join(parts),validate=True)
+          actual=hashlib.sha256(archive).hexdigest()
+          print("ARCHIVE",len(archive),actual)
+          Path("bundle.zip").write_bytes(archive)
+          with zipfile.ZipFile("bundle.zip") as z: z.extractall("unpacked")
+          app=Path("unpacked/TierPOP")
+          print("=== FILE TREE ===")
+          for p in sorted(app.rglob("*")):
+              if p.is_file(): print(p.relative_to(app),p.stat().st_size)
+          print("=== PYTHON MODULES ===")
+          for p in sorted(app.glob("*.py")):
+              print(f"\n===== {p.name} =====")
+              print(p.read_text(encoding="utf-8"))
+          print("=== TEST FILES ===")
+          for p in sorted((app/"tests").glob("*.py")):
+              print(f"\n===== {p.relative_to(app)} =====")
+              print(p.read_text(encoding="utf-8"))
+          PY
