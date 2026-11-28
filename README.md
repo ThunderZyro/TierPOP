@@ -2,6 +2,10 @@
 
 TierPOP is an independent desktop tier-list maker. It is not affiliated with TierMaker and does not use TierMaker's code, branding, or template library.
 
+## v0.5.0 — Image Library and Design Studio
+
+TierPOP now includes a paginated image catalogue with Minecraft entities and game characters, Google Images search shortcuts, local image importing, and a Design Studio for custom palettes, fonts, image fitting, borders, and rounded corners. Saved projects and templates retain their design settings.
+
 ## Downloads
 
 Choose your operating system. These links download the actual app package directly from the latest GitHub Release.
@@ -45,7 +49,7 @@ Your operating system may still use its own network services, and downloading up
 
 ## Build status
 
-The complete v0.4.4 source bundle is stored in this repository as 18 Base64 chunks under `source/chunks/` and `source/fragments/`. The workflow reconstructs the ZIP and verifies its SHA-256 checksum before building.
+The complete v0.5.0 source bundle is stored in this repository as 21 Base64 chunks under `source/chunks/` and `source/fragments/`. The workflow reconstructs the ZIP and verifies its SHA-256 checksum before building.
 
 GitHub Actions builds and tests four native targets:
 
