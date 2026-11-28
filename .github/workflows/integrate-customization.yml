@@ -1,0 +1,133 @@
+name: Integrate TierPOP Image Library and Design Studio
+
+on:
+  push:
+    branches:
+      - features/customization-image-library
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  patch-and-test:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: features/customization-image-library
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Reconstruct original checksum-verified source bundle
+        shell: bash
+        run: |
+          python - <<'PY'
+          import base64, hashlib, zipfile
+          from pathlib import Path
+
+          root = Path("source")
+          part_ids = {
+              int(path.stem.split("_")[-1])
+              for path in (root / "chunks").glob("part_*.b64")
+          } | {
+              int(path.name.split("_")[-1])
+              for path in (root / "fragments").glob("part_*")
+          }
+          if not part_ids or part_ids != set(range(max(part_ids) + 1)):
+              raise SystemExit(f"Source chunk sequence is incomplete: {sorted(part_ids)}")
+          parts = []
+          for index in sorted(part_ids):
+              full = root / "chunks" / f"part_{index:03d}.b64"
+              if full.exists():
+                  parts.append(full.read_text(encoding="ascii").strip())
+              else:
+                  pieces = sorted((root / "fragments" / f"part_{index:03d}").glob("*.b64"))
+                  if not pieces:
+                      raise SystemExit(f"Missing source chunk {index:03d}")
+                  parts.append("".join(p.read_text(encoding="ascii").strip() for p in pieces))
+          archive = base64.b64decode("".join(parts), validate=True)
+          expected = "314934eb86bf16d7f0fd86da5c9f358ff7ee8fe192c8da9c68e052eca9416ac7"
+          actual = hashlib.sha256(archive).hexdigest()
+          if actual != expected:
+              raise SystemExit(f"Original source checksum mismatch: {actual}")
+          Path("work").mkdir(exist_ok=True)
+          with zipfile.ZipFile(__import__("io").BytesIO(archive)) as bundle:
+              bundle.extractall("work")
+          if not Path("work/TierPOP/main.py").is_file():
+              raise SystemExit("Expected work/TierPOP/main.py was not extracted")
+          print(f"Original source verified: {len(archive)} bytes, SHA-256 {actual}")
+          PY
+
+      - name: Install Qt dependencies
+        working-directory: work/TierPOP
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Copy feature module and apply source patch
+        shell: bash
+        run: |
+          cp tools/tierpop_features.py work/TierPOP/tierpop_features.py
+          python tools/apply_tierpop_features.py
+
+      - name: Compile source and run all unit tests
+        working-directory: work/TierPOP
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python -m compileall -q .
+          python -m unittest discover -s tests -v
+
+      - name: Run packaged GUI smoke test against source
+        working-directory: work/TierPOP
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python smoke_test.py
+
+      - name: Re-verify and package the updated source bundle
+        shell: bash
+        run: |
+          python - <<'PY'
+          import base64, hashlib, zipfile
+          from pathlib import Path
+
+          app = Path("work/TierPOP")
+          zip_path = Path("TierPOP-source.zip")
+          with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as bundle:
+              for path in sorted(app.rglob("*")):
+                  if not path.is_file() or "__pycache__" in path.parts or path.suffix == ".pyc":
+                      continue
+                  bundle.write(path, Path("TierPOP") / path.relative_to(app))
+          data = zip_path.read_bytes()
+          digest = hashlib.sha256(data).hexdigest()
+          encoded = base64.b64encode(data).decode("ascii")
+          chunks = Path("source/chunks")
+          fragments = Path("source/fragments")
+          import shutil
+          shutil.rmtree(chunks, ignore_errors=True)
+          shutil.rmtree(fragments, ignore_errors=True)
+          chunks.mkdir(parents=True, exist_ok=True)
+          for start in range(0, len(encoded), 5000):
+              index = start // 5000
+              (chunks / f"part_{index:03d}.b64").write_text(encoded[start:start + 5000], encoding="ascii")
+          print(f"Updated source ZIP: {len(data)} bytes")
+          print(f"Updated SHA-256: {digest}")
+          print(f"Base64 chunks: {(len(encoded) + 4999) // 5000}")
+          PY
+
+      - name: Commit regenerated source and release workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A source README.md .github/workflows/build-windows.yml
+          git diff --cached --stat
+          git commit -m "Upgrade TierPOP with image library and Design Studio"
+          git push origin HEAD:features/customization-image-library
