@@ -1,17 +1,7 @@
 name: Integrate TierPOP Image Library and Design Studio
 
 on:
-  push:
-    branches:
-      - features/customization-image-library
-    paths:
-      - 'tools/tierpop_features.py'
-      - 'tools/apply_tierpop_features.py'
-      - '.github/workflows/integrate-customization.yml'
   workflow_dispatch:
-
-permissions:
-  contents: write
 
 jobs:
   patch-and-test:
