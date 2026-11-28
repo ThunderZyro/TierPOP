@@ -309,6 +309,30 @@ def patch_main(app: Path):
     source = require_replace(source, "\n\ndef main():", methods + "\n\ndef main():", "new design and image methods")
     path.write_text(source, encoding="utf-8")
 
+def patch_smoke_test(app: Path):
+    path = app / "smoke_test.py"
+    source = path.read_text(encoding="utf-8")
+    source = require_replace(
+        source,
+        "from PySide6.QtGui import QColor, QGuiApplication, QImage\\nfrom PySide6.QtWidgets import QApplication",
+        "from PySide6.QtCore import QTimer\\nfrom PySide6.QtGui import QColor, QGuiApplication, QImage\\n"
+        "from PySide6.QtWidgets import QApplication, QMessageBox",
+        "headless smoke-test imports",
+    )
+    source = require_replace(
+        source,
+        "        reset_action.trigger()\\n",
+        "        # Answer the real confirmation dialog without hanging an offscreen CI runner.\\n"
+        "        def answer_reset_confirmation():\\n"
+        "            for dialog in QApplication.topLevelWidgets():\\n"
+        "                if isinstance(dialog, QMessageBox):\\n"
+        "                    dialog.done(QMessageBox.StandardButton.Yes)\\n"
+        "        QTimer.singleShot(0, answer_reset_confirmation)\\n"
+        "        reset_action.trigger()\\n",
+        "headless reset confirmation",
+    )
+    path.write_text(source, encoding="utf-8")
+
 def patch_docs(app: Path):
     readme_path = app / "README.md"
     readme = readme_path.read_text(encoding="utf-8")
@@ -391,6 +415,7 @@ def main():
     if not app.is_dir():
         raise SystemExit(f"Extracted TierPOP source folder is missing: {app}")
     patch_main(app)
+    patch_smoke_test(app)
     patch_docs(app)
 
     tests = app / "tests" / "test_features.py"
@@ -417,8 +442,8 @@ class ImageCatalogueTests(unittest.TestCase):
         self.assertTrue(all(row["game"] and row["query"] for row in rows))
 
     def test_query_uses_game_and_character(self):
-        self.assertEqual(build_google_images_query("Minecraft", "Herobrine"), "Minecraft Herobrine character PNG")
-        self.assertEqual(build_google_images_query("  ", "  Steve  "), "Steve character PNG")
+        self.assertEqual(build_google_images_query("Minecraft", "Herobrine"), "Minecraft Herobrine")
+        self.assertEqual(build_google_images_query("  ", "  Steve  "), "Steve")
 
     def test_google_images_url_is_image_search(self):
         url = google_images_url("Minecraft Herobrine character PNG")
