@@ -202,17 +202,18 @@ def patch_workflow(repo: Path, new_sha: str):
         "TierPOP v0.5.0 standalone desktop downloads",
         "TierPOP v0.5.1 standalone desktop downloads",
     )
-    # The updater is the one intentional network client. Keep the static audit
-    # strict for every other application module and for all other client imports.
-    source = replace_once(
-        source,
-        '''                      if module in blocked or any(module.startswith(item + ".") for item in blocked):
-                              findings.append(f"{path}:{node.lineno}: import {module}")''',
-        '''                      intentional_updater_transport = path.name == "updater.py" and module in {"urllib.request", "urllib.error"}
-                          if (module in blocked or any(module.startswith(item + ".") for item in blocked)) and not intentional_updater_transport:
-                              findings.append(f"{path}:{node.lineno}: import {module}")''',
-        "allow updater's constrained GitHub HTTPS transport",
+    # Permit exactly the updater's standard-library HTTPS transport.
+    audit_anchor = (
+        '                          if module in blocked or any(module.startswith(item + ".") for item in blocked):\n'
+        '                              findings.append(f"{path}:{node.lineno}: import {module}")'
     )
+    audit_replacement = (
+        '                          if path.name == "updater.py" and module == "urllib.request":\n'
+        '                              continue\n'
+        '                          if module in blocked or any(module.startswith(item + ".") for item in blocked):\n'
+        '                              findings.append(f"{path}:{node.lineno}: import {module}")'
+    )
+    source = replace_once(source, audit_anchor, audit_replacement, "allow updater GitHub HTTPS transport")
     path.write_text(source, encoding="utf-8")
 
 def patch_root_readme(repo: Path, source_sha: str, chunk_count: int):
