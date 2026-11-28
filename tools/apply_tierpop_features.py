@@ -217,8 +217,18 @@ def patch_main(app: Path):
     source = require_replace(source, old_palette, new_palette, "export color palette")
 
     source = require_replace(source, 'QFont("Segoe UI", scaled(27), QFont.Weight.Black)', 'QFont(heading_font, scaled(27), QFont.Weight.Black)', "export watermark font")
-    source = require_replace(source, 'QFont("Segoe UI", scaled(22), QFont.Weight.Bold)', 'QFont(heading_font, scaled(22), QFont.Weight.Bold)', "export title font", expected=1)
-    source = require_replace(source, 'QFont("Segoe UI", scaled(22), QFont.Weight.Bold)', 'QFont(body_font, scaled(22), QFont.Weight.Bold)', "export text tile font", expected=1)
+    source = require_replace(
+        source,
+        '        painter.setPen(QColor(palette["text"]))\\n        painter.setFont(QFont("Segoe UI", scaled(22), QFont.Weight.Bold))\\n        title_width =',
+        '        painter.setPen(QColor(palette["text"]))\\n        painter.setFont(QFont(heading_font, scaled(22), QFont.Weight.Bold))\\n        title_width =',
+        "export title font",
+    )
+    source = require_replace(
+        source,
+        '                    painter.setPen(QColor(palette["accent"]))\\n                    painter.setFont(QFont("Segoe UI", scaled(22), QFont.Weight.Bold))\\n',
+        '                    painter.setPen(QColor(palette["accent"]))\\n                    painter.setFont(QFont(body_font, scaled(22), QFont.Weight.Bold))\\n',
+        "export text placeholder font",
+    )
     source = require_replace(source, 'QFont("Segoe UI", scaled(9))', 'QFont(body_font, scaled(9))', "export watermark detail font")
     source = require_replace(source, 'QFont("Segoe UI", scaled(20 if len(tier["label"]) > 5 else 24), QFont.Weight.Black)', 'QFont(body_font, scaled(20 if len(tier["label"]) > 5 else 24), QFont.Weight.Black)', "export tier label font")
     source = require_replace(source, 'QFont("Segoe UI", scaled(13), QFont.Weight.Bold)', 'QFont(body_font, scaled(13), QFont.Weight.Bold)', "export image placeholder font")
