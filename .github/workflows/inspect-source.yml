@@ -61,13 +61,13 @@ jobs:
         shell: pwsh
         run: |
           $archive = Join-Path $env:RUNNER_TEMP "upx-5.3.1-win64.zip"
-          $home = Join-Path $env:RUNNER_TEMP "upx-5.3.1"
+          $upxHome = Join-Path $env:RUNNER_TEMP "upx-5.3.1"
           Invoke-WebRequest -Uri "https://github.com/upx/upx/releases/download/v5.3.1/upx-5.3.1-win64.zip" -OutFile $archive
           $expected = "9ff51d1646153b33e8c595b02a4f042fe76be6e7f0abcb752918373ac1f9af04"
           $actual = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($actual -ne $expected) { throw "UPX SHA-256 mismatch: $actual" }
-          Expand-Archive -LiteralPath $archive -DestinationPath $home -Force
-          $upx = Get-ChildItem -LiteralPath $home -Filter upx.exe -Recurse | Select-Object -First 1
+          Expand-Archive -LiteralPath $archive -DestinationPath $upxHome -Force
+          $upx = Get-ChildItem -LiteralPath $upxHome -Filter upx.exe -Recurse | Select-Object -First 1
           if (!$upx) { throw "UPX was not found." }
           "UPX_DIR=$($upx.DirectoryName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           & $upx.FullName --version
