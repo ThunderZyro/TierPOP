@@ -65,8 +65,8 @@ def patch_smoke(app: Path):
         '        window = TierPOPWindow()\n',
         '        window = TierPOPWindow()\n'
         '        assert hasattr(window, "update_manager"), "TierPOP updater was not initialized"\n'
-        '        help_menu = next(action.menu() for action in window.menuBar().actions() if action.text() == "Help")\n'
-        '        assert any(action.text() == "Check for updates…" for action in help_menu.actions()), "Manual update check menu item is missing"\n',
+        '        help_menus = [action.menu() for action in window.menuBar().actions() if action.menu() and action.text().replace("&", "") == "Help"]\n'
+        '        assert any(action.text().startswith("Check for updates") for menu in help_menus for action in menu.actions()), "Manual update check menu item is missing"\n',
         "updater GUI smoke assertions",
     )
     path.write_text(source, encoding="utf-8")
