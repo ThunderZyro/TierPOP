@@ -219,14 +219,14 @@ def patch_main(app: Path):
     source = require_replace(source, 'QFont("Segoe UI", scaled(27), QFont.Weight.Black)', 'QFont(heading_font, scaled(27), QFont.Weight.Black)', "export watermark font")
     source = require_replace(
         source,
-        '        painter.setPen(QColor(palette["text"]))\\n        painter.setFont(QFont("Segoe UI", scaled(22), QFont.Weight.Bold))\\n        title_width =',
-        '        painter.setPen(QColor(palette["text"]))\\n        painter.setFont(QFont(heading_font, scaled(22), QFont.Weight.Bold))\\n        title_width =',
+        '        painter.setPen(QColor(palette["text"]))\n        painter.setFont(QFont("Segoe UI", scaled(22), QFont.Weight.Bold))\n        title_width =',
+        '        painter.setPen(QColor(palette["text"]))\n        painter.setFont(QFont(heading_font, scaled(22), QFont.Weight.Bold))\n        title_width =',
         "export title font",
     )
     source = require_replace(
         source,
-        '                    painter.setPen(QColor(palette["accent"]))\\n                    painter.setFont(QFont("Segoe UI", scaled(22), QFont.Weight.Bold))\\n',
-        '                    painter.setPen(QColor(palette["accent"]))\\n                    painter.setFont(QFont(body_font, scaled(22), QFont.Weight.Bold))\\n',
+        '                    painter.setPen(QColor(palette["accent"]))\n                    painter.setFont(QFont("Segoe UI", scaled(22), QFont.Weight.Bold))\n',
+        '                    painter.setPen(QColor(palette["accent"]))\n                    painter.setFont(QFont(body_font, scaled(22), QFont.Weight.Bold))\n',
         "export text placeholder font",
     )
     source = require_replace(source, 'QFont("Segoe UI", scaled(9))', 'QFont(body_font, scaled(9))', "export watermark detail font")
