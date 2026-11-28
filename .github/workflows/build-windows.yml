@@ -2,11 +2,6 @@ name: Build TierPOP for Windows
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'source/chunks/**'
-      - '.github/workflows/build-windows.yml'
 
 permissions:
   contents: read
