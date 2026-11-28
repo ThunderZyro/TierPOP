@@ -1,15 +1,17 @@
-name: Inspect TierPOP source
+name: TierPOP package size audit
 on:
   push:
     branches: [feat/v0.6.0]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  inspect:
-    runs-on: ubuntu-22.04
+  windows-size-audit:
+    runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: Reconstruct source and inspect files
+      - name: Reconstruct and verify source
         shell: bash
         run: |
           python - <<'PY'
@@ -19,24 +21,95 @@ jobs:
           indices=sorted({int(p.stem.split('_')[-1]) for p in (root/'chunks').glob('part_*.b64')} | {int(p.name.split('_')[-1]) for p in (root/'fragments').glob('part_*')})
           for i in indices:
               full=root/'chunks'/f"part_{i:03d}.b64"
-              if full.exists(): parts.append(full.read_text().strip()); continue
-              fragments=sorted((root/'fragments'/f"part_{i:03d}").glob("*.b64"))
-              parts.append("".join(p.read_text().strip() for p in fragments))
+              if full.exists():
+                  parts.append(full.read_text(encoding="ascii").strip())
+              else:
+                  fragments=sorted((root/'fragments'/f"part_{i:03d}").glob("*.b64"))
+                  if not fragments: raise SystemExit(f"Missing source chunk {i:03d}")
+                  parts.append("".join(p.read_text(encoding="ascii").strip() for p in fragments))
           archive=base64.b64decode("".join(parts),validate=True)
-          actual=hashlib.sha256(archive).hexdigest()
-          print("ARCHIVE",len(archive),actual)
-          Path("bundle.zip").write_bytes(archive)
-          with zipfile.ZipFile("bundle.zip") as z: z.extractall("unpacked")
-          app=Path("unpacked/TierPOP")
-          print("=== FILE TREE ===")
-          for p in sorted(app.rglob("*")):
-              if p.is_file(): print(p.relative_to(app),p.stat().st_size)
-          print("=== PYTHON MODULES ===")
-          for p in sorted(app.glob("*.py")):
-              print(f"\n===== {p.name} =====")
-              print(p.read_text(encoding="utf-8"))
-          print("=== TEST FILES ===")
-          for p in sorted((app/"tests").glob("*.py")):
-              print(f"\n===== {p.relative_to(app)} =====")
-              print(p.read_text(encoding="utf-8"))
+          digest=hashlib.sha256(archive).hexdigest()
+          expected="69510100605b3878fa706b075a26062ae6bdce2d9feacf2cec03ba9fbbc12cb8"
+          if digest != expected: raise SystemExit(f"Source SHA-256 mismatch: {digest}")
+          Path("TierPOP-source.zip").write_bytes(archive)
+          with zipfile.ZipFile("TierPOP-source.zip") as z: z.extractall("source")
+          app=Path("source/TierPOP")
+          print("Verified source:",len(archive),"bytes",digest)
+          print("requirements.txt:")
+          print((app/"requirements.txt").read_text(encoding="utf-8"))
+          print("App source sizes:")
+          for p in sorted(app.glob("*.py")): print(p.name,p.stat().st_size)
           PY
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: source/TierPOP/requirements.txt
+      - name: Install dependencies
+        working-directory: source/TierPOP
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install "pyinstaller>=6,<7"
+      - name: Run source tests
+        working-directory: source/TierPOP
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m unittest discover -s tests -v
+      - name: Install verified UPX
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP "upx-5.3.1-win64.zip"
+          $home = Join-Path $env:RUNNER_TEMP "upx-5.3.1"
+          Invoke-WebRequest -Uri "https://github.com/upx/upx/releases/download/v5.3.1/upx-5.3.1-win64.zip" -OutFile $archive
+          $expected = "9ff51d1646153b33e8c595b02a4f042fe76be6e7f0abcb752918373ac1f9af04"
+          $actual = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "UPX SHA-256 mismatch: $actual" }
+          Expand-Archive -LiteralPath $archive -DestinationPath $home -Force
+          $upx = Get-ChildItem -LiteralPath $home -Filter upx.exe -Recurse | Select-Object -First 1
+          if (!$upx) { throw "UPX was not found." }
+          "UPX_DIR=$($upx.DirectoryName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          & $upx.FullName --version
+      - name: Build current baseline
+        working-directory: source/TierPOP
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name TierPOP --icon assets/tierpop.ico --add-data "assets/tierpop.ico;assets" --upx-dir "$env:UPX_DIR" --distpath dist-baseline --workpath build-baseline --specpath spec-baseline main.py
+          $file = Get-Item "dist-baseline/TierPOP.exe"
+          Write-Host "BASELINE_BYTES=$($file.Length)"
+          Get-FileHash "dist-baseline/TierPOP.exe" -Algorithm SHA256 | Format-List
+      - name: Build with unused Qt modules excluded
+        working-directory: source/TierPOP
+        shell: pwsh
+        run: |
+          $unusedQt = @(
+            "PySide6.Qt3DAnimation", "PySide6.Qt3DCore", "PySide6.Qt3DExtras", "PySide6.Qt3DInput", "PySide6.Qt3DLogic", "PySide6.Qt3DQuick", "PySide6.Qt3DRender",
+            "PySide6.QtBluetooth", "PySide6.QtCharts", "PySide6.QtConcurrent", "PySide6.QtDataVisualization", "PySide6.QtDBus", "PySide6.QtGraphs", "PySide6.QtHttpServer",
+            "PySide6.QtLocation", "PySide6.QtMultimedia", "PySide6.QtMultimediaWidgets", "PySide6.QtNetwork", "PySide6.QtNfc", "PySide6.QtOpenGL", "PySide6.QtOpenGLWidgets",
+            "PySide6.QtPdf", "PySide6.QtPdfWidgets", "PySide6.QtPositioning", "PySide6.QtPrintSupport", "PySide6.QtQml", "PySide6.QtQmlModels", "PySide6.QtQmlNetwork",
+            "PySide6.QtQuick", "PySide6.QtQuick3D", "PySide6.QtQuickControls2", "PySide6.QtQuickWidgets", "PySide6.QtRemoteObjects", "PySide6.QtScxml", "PySide6.QtSensors",
+            "PySide6.QtSerialPort", "PySide6.QtSpatialAudio", "PySide6.QtSql", "PySide6.QtStateMachine", "PySide6.QtSvg", "PySide6.QtSvgWidgets", "PySide6.QtTest",
+            "PySide6.QtTextToSpeech", "PySide6.QtWebChannel", "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtWebSockets", "PySide6.QtXml"
+          )
+          $args = @("--noconfirm","--clean","--onefile","--windowed","--name","TierPOP","--icon","assets/tierpop.ico","--add-data","assets/tierpop.ico;assets","--upx-dir",$env:UPX_DIR,"--distpath","dist-slim","--workpath","build-slim","--specpath","spec-slim")
+          foreach ($module in $unusedQt) { $args += @("--exclude-module",$module) }
+          $args += "main.py"
+          python -m PyInstaller @args
+          if ($LASTEXITCODE -ne 0) { throw "Slim build failed." }
+          $file = Get-Item "dist-slim/TierPOP.exe"
+          Write-Host "SLIM_BYTES=$($file.Length)"
+          Get-FileHash "dist-slim/TierPOP.exe" -Algorithm SHA256 | Format-List
+      - name: Report size and archive contents
+        working-directory: source/TierPOP
+        shell: pwsh
+        run: |
+          $base = (Get-Item "dist-baseline/TierPOP.exe").Length
+          $slim = (Get-Item "dist-slim/TierPOP.exe").Length
+          $delta = $base - $slim
+          $pct = if ($base -gt 0) { [math]::Round(100 * $delta / $base, 2) } else { 0 }
+          Write-Host "BASELINE_BYTES=$base"
+          Write-Host "SLIM_BYTES=$slim"
+          Write-Host "SAVED_BYTES=$delta"
+          Write-Host "SAVED_PERCENT=$pct"
+          python -m PyInstaller.utils.cliutils.archive_viewer -l dist-slim/TierPOP.exe | Select-Object -First 120
