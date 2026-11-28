@@ -80,38 +80,107 @@ jobs:
           $file = Get-Item "dist-baseline/TierPOP.exe"
           Write-Host "BASELINE_BYTES=$($file.Length)"
           Get-FileHash "dist-baseline/TierPOP.exe" -Algorithm SHA256 | Format-List
-      - name: Build with unused Qt modules excluded
+      - name: Build with unused Qt runtime files pruned
         working-directory: source/TierPOP
         shell: pwsh
         run: |
-          $unusedQt = @(
-            "PySide6.Qt3DAnimation", "PySide6.Qt3DCore", "PySide6.Qt3DExtras", "PySide6.Qt3DInput", "PySide6.Qt3DLogic", "PySide6.Qt3DQuick", "PySide6.Qt3DRender",
-            "PySide6.QtBluetooth", "PySide6.QtCharts", "PySide6.QtConcurrent", "PySide6.QtDataVisualization", "PySide6.QtDBus", "PySide6.QtGraphs", "PySide6.QtHttpServer",
-            "PySide6.QtLocation", "PySide6.QtMultimedia", "PySide6.QtMultimediaWidgets", "PySide6.QtNetwork", "PySide6.QtNfc", "PySide6.QtOpenGL", "PySide6.QtOpenGLWidgets",
-            "PySide6.QtPdf", "PySide6.QtPdfWidgets", "PySide6.QtPositioning", "PySide6.QtPrintSupport", "PySide6.QtQml", "PySide6.QtQmlModels", "PySide6.QtQmlNetwork",
-            "PySide6.QtQuick", "PySide6.QtQuick3D", "PySide6.QtQuickControls2", "PySide6.QtQuickWidgets", "PySide6.QtRemoteObjects", "PySide6.QtScxml", "PySide6.QtSensors",
-            "PySide6.QtSerialPort", "PySide6.QtSpatialAudio", "PySide6.QtSql", "PySide6.QtStateMachine", "PySide6.QtSvg", "PySide6.QtSvgWidgets", "PySide6.QtTest",
-            "PySide6.QtTextToSpeech", "PySide6.QtWebChannel", "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtWebSockets", "PySide6.QtXml"
+          $root = (Get-Location).Path
+          $env:PATH = "$env:UPX_DIR;$env:PATH"
+          @"
+          a = Analysis(
+              [r'$root\\main.py'],
+              pathex=[r'$root'],
+              binaries=[],
+              datas=[(r'$root\\assets\\tierpop.ico', 'assets')],
+              hiddenimports=[],
+              hookspath=[],
+              hooksconfig={},
+              runtime_hooks=[],
+              excludes=[
+                  "PySide6.Qt3DAnimation", "PySide6.Qt3DCore", "PySide6.Qt3DExtras", "PySide6.Qt3DInput", "PySide6.Qt3DLogic", "PySide6.Qt3DQuick", "PySide6.Qt3DRender",
+                  "PySide6.QtBluetooth", "PySide6.QtCharts", "PySide6.QtConcurrent", "PySide6.QtDataVisualization", "PySide6.QtDBus", "PySide6.QtGraphs", "PySide6.QtHttpServer",
+                  "PySide6.QtLocation", "PySide6.QtMultimedia", "PySide6.QtMultimediaWidgets", "PySide6.QtNetwork", "PySide6.QtNfc", "PySide6.QtOpenGL", "PySide6.QtOpenGLWidgets",
+                  "PySide6.QtPdf", "PySide6.QtPdfWidgets", "PySide6.QtPositioning", "PySide6.QtPrintSupport", "PySide6.QtQml", "PySide6.QtQmlModels", "PySide6.QtQmlNetwork",
+                  "PySide6.QtQuick", "PySide6.QtQuick3D", "PySide6.QtQuickControls2", "PySide6.QtQuickWidgets", "PySide6.QtRemoteObjects", "PySide6.QtScxml", "PySide6.QtSensors",
+                  "PySide6.QtSerialPort", "PySide6.QtSpatialAudio", "PySide6.QtSql", "PySide6.QtStateMachine", "PySide6.QtSvg", "PySide6.QtSvgWidgets", "PySide6.QtTest",
+                  "PySide6.QtTextToSpeech", "PySide6.QtWebChannel", "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtWebSockets", "PySide6.QtXml",
+              ],
+              noarchive=False,
+              optimize=0,
           )
-          $asset = (Resolve-Path "assets/tierpop.ico").Path
-          $args = @("--noconfirm","--clean","--onefile","--windowed","--name","TierPOP","--icon",$asset,"--add-data","$asset;assets","--upx-dir",$env:UPX_DIR,"--distpath","dist-slim","--workpath","build-slim","--specpath","spec-slim")
-          foreach ($module in $unusedQt) { $args += @("--exclude-module",$module) }
-          $args += "main.py"
-          python -m PyInstaller @args
-          if ($LASTEXITCODE -ne 0) { throw "Slim build failed." }
-          $file = Get-Item "dist-slim/TierPOP.exe"
-          Write-Host "SLIM_BYTES=$($file.Length)"
-          Get-FileHash "dist-slim/TierPOP.exe" -Algorithm SHA256 | Format-List
+          drop = {
+              "pyside6/qt6network.dll", "pyside6/qtnetwork.pyd",
+              "pyside6/qt6opengl.dll", "pyside6/qt6pdf.dll",
+              "pyside6/qt6qml.dll", "pyside6/qt6qmlmeta.dll",
+              "pyside6/qt6qmlmodels.dll", "pyside6/qt6qmlworkerscript.dll",
+              "pyside6/qt6quick.dll", "pyside6/qt6svg.dll",
+              "pyside6/qt6virtualkeyboard.dll", "pyside6/opengl32sw.dll",
+          }
+          keep_plugins = {
+              "pyside6/plugins/platforms/qwindows.dll",
+              "pyside6/plugins/imageformats/qgif.dll",
+              "pyside6/plugins/imageformats/qico.dll",
+              "pyside6/plugins/imageformats/qjpeg.dll",
+              "pyside6/plugins/imageformats/qwebp.dll",
+          }
+          def keep_entry(entry):
+              name = entry[0].replace("\\\\", "/").lower()
+              if name in drop:
+                  return False
+              if name.startswith("pyside6/plugins/"):
+                  return name in keep_plugins
+              if name.startswith("pyside6/translations/"):
+                  return False
+              return True
+          a.binaries = [entry for entry in a.binaries if keep_entry(entry)]
+          a.datas = [entry for entry in a.datas if keep_entry(entry)]
+          pyz = PYZ(a.pure)
+          exe = EXE(
+              pyz, a.scripts, a.binaries, a.datas, [],
+              name="TierPOP",
+              debug=False,
+              bootloader_ignore_signals=False,
+              strip=False,
+              upx=True,
+              upx_exclude=[],
+              runtime_tmpdir=None,
+              console=False,
+              disable_windowed_traceback=False,
+              argv_emulation=False,
+              target_arch=None,
+              codesign_identity=None,
+              entitlements_file=None,
+              icon=r'$root\\assets\\tierpop.ico',
+          )
+          "@ | Set-Content -Path "TierPOP-pruned.spec" -Encoding utf8
+          python -m PyInstaller --noconfirm --distpath dist-pruned --workpath build-pruned TierPOP-pruned.spec
+          if ($LASTEXITCODE -ne 0) { throw "Pruned package build failed." }
+          $file = Get-Item "dist-pruned/TierPOP.exe"
+          Write-Host "PRUNED_BYTES=$($file.Length)"
+          Get-FileHash "dist-pruned/TierPOP.exe" -Algorithm SHA256 | Format-List
+      - name: Smoke test pruned Windows executable
+        working-directory: source/TierPOP
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path "dist-pruned/TierPOP.exe").Path
+          $process = Start-Process -FilePath $exe -PassThru -WindowStyle Hidden
+          Start-Sleep -Seconds 8
+          $process.Refresh()
+          if ($process.HasExited) {
+            throw "Pruned executable exited during startup. Exit code: $($process.ExitCode)"
+          }
+          Stop-Process -Id $process.Id -Force
+          Write-Host "Pruned GUI executable stayed alive through startup smoke test."
       - name: Report size and archive contents
         working-directory: source/TierPOP
         shell: pwsh
         run: |
           $base = (Get-Item "dist-baseline/TierPOP.exe").Length
-          $slim = (Get-Item "dist-slim/TierPOP.exe").Length
+          $slim = (Get-Item "dist-pruned/TierPOP.exe").Length
           $delta = $base - $slim
           $pct = if ($base -gt 0) { [math]::Round(100 * $delta / $base, 2) } else { 0 }
           Write-Host "BASELINE_BYTES=$base"
-          Write-Host "SLIM_BYTES=$slim"
+          Write-Host "PRUNED_BYTES=$slim"
           Write-Host "SAVED_BYTES=$delta"
           Write-Host "SAVED_PERCENT=$pct"
-          python -m PyInstaller.utils.cliutils.archive_viewer -l dist-slim/TierPOP.exe | Select-Object -First 120
+          python -m PyInstaller.utils.cliutils.archive_viewer -l dist-pruned/TierPOP.exe | Select-Object -First 120
