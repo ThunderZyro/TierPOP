@@ -4,6 +4,10 @@ on:
   push:
     branches:
       - features/customization-image-library
+    paths:
+      - 'tools/tierpop_features.py'
+      - 'tools/apply_tierpop_features.py'
+      - '.github/workflows/integrate-customization.yml'
   workflow_dispatch:
 
 permissions:
@@ -132,7 +136,7 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A source README.md .github/workflows/build-windows.yml
+          git add -A source README.md
           git diff --cached --stat
           git commit -m "Upgrade TierPOP with image library and Design Studio"
           git push origin HEAD:features/customization-image-library
