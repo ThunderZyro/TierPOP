@@ -1,0 +1,48 @@
+name: Inspect updater integration points
+
+on:
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: features/auto-updater
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Reconstruct exact release source bundle
+        run: |
+          python - <<'PY'
+          import base64, hashlib, zipfile
+          from pathlib import Path
+          root=Path("source")
+          ids=sorted({int(p.stem.split("_")[-1]) for p in (root/"chunks").glob("part_*.b64")} | {int(p.name.split("_")[-1]) for p in (root/"fragments").glob("part_*")})
+          parts=[]
+          for i in ids:
+              f=root/"chunks"/f"part_{i:03d}.b64"
+              if f.exists(): parts.append(f.read_text().strip())
+              else: parts.append("".join(p.read_text().strip() for p in sorted((root/"fragments"/f"part_{i:03d}").glob("*.b64"))))
+          data=base64.b64decode("".join(parts),validate=True)
+          digest=hashlib.sha256(data).hexdigest()
+          expected="ba3c83aa72235e25fd8bf5631b967d291b995526bf892b1446c37e35a61c3158"
+          if digest!=expected: raise SystemExit(f"bad source sha: {digest}")
+          with zipfile.ZipFile(__import__("io").BytesIO(data)) as z: z.extractall("work")
+          print("sha",digest,"size",len(data))
+          p=Path("work/TierPOP/main.py")
+          lines=p.read_text().splitlines()
+          print("MAIN.PY",len(lines),"lines")
+          for i,line in enumerate(lines,1):
+              if any(k in line for k in ("APP_VERSION","QSettings(","def __init__","def _build_menu","def set_theme","def main(","def closeEvent","QMessageBox","QStandardPaths","QApplication")):
+                  lo=max(1,i-2); hi=min(len(lines),i+5)
+                  print(f"--- main.py:{lo}-{hi} ---")
+                  for n in range(lo,hi+1): print(f"{n}: {lines[n-1]}")
+          for filename in ("requirements.txt","tests/test_features.py","tests/test_source_contracts.py","README.md","CHANGELOG.md"):
+              q=Path("work/TierPOP")/filename
+              if q.exists():
+                  print(f"--- {filename} ---")
+                  s=q.read_text()
+                  print(s[:16000])
+          PY
