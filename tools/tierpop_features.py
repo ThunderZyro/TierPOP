@@ -117,7 +117,7 @@ def build_google_images_query(game: str, character: str) -> str:
     """Build the human-readable query sent to Google Images."""
     game = " ".join(str(game or "").split())
     character = " ".join(str(character or "").split())
-    return " ".join(part for part in (game, character, "character PNG") if part).strip()
+    return " ".join(part for part in (game, character) if part).strip()
 
 def google_images_url(query: str) -> str:
     """Open Google Images in the user's browser; no brittle scraping or API key."""
@@ -479,6 +479,12 @@ class DesignStudioDialog(QDialog):
         palette_group = QGroupBox("Color system")
         palette_layout = QVBoxLayout(palette_group)
         preset_row = QHBoxLayout()
+        preset_row.addWidget(QLabel("Edit palette"))
+        self.palette_mode = QComboBox()
+        self.palette_mode.addItems(["Dark", "Light"])
+        self.palette_mode.setCurrentText(self.theme.title())
+        self.palette_mode.currentTextChanged.connect(self._change_palette_mode)
+        preset_row.addWidget(self.palette_mode)
         preset_row.addWidget(QLabel("Starting design"))
         self.preset = QComboBox()
         self.preset.addItems(list(DARK_PALETTES.keys()))
@@ -537,9 +543,15 @@ class DesignStudioDialog(QDialog):
         tip.setStyleSheet("color: #92929B; padding: 8px;")
         root.addWidget(tip)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel | QDialogButtonBox.StandardButton.Apply)
-        buttons.accepted.connect(self.accept)
+        buttons.button(QDialogButtonBox.StandardButton.Apply).clicked.connect(self.accept)
         buttons.rejected.connect(self.reject)
         root.addWidget(buttons)
+        self._refresh_color_buttons()
+
+    def _change_palette_mode(self, label: str):
+        self.config["palettes"][self.theme] = dict(self.palette)
+        self.theme = "light" if label.casefold() == "light" else "dark"
+        self.palette = dict(self.config["palettes"][self.theme])
         self._refresh_color_buttons()
 
     def _refresh_color_buttons(self):
