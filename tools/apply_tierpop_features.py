@@ -314,6 +314,44 @@ def patch_smoke_test(app: Path):
     source = path.read_text(encoding="utf-8")
     source = require_replace(
         source,
+        "from PySide6.QtWidgets import QApplication",
+        "from PySide6.QtWidgets import QApplication, QDialogButtonBox",
+        "headless smoke-test widget imports",
+    )
+    source = require_replace(
+        source,
+        "from main import DEFAULT_TIERS, ExportOptionsDialog, TierPOPWindow",
+        "from main import DEFAULT_TIERS, ExportOptionsDialog, TierPOPWindow\n"
+        "from tierpop_features import ImageLibraryDialog, DesignStudioDialog, MINECRAFT_ENTITIES",
+        "feature UI smoke-test imports",
+    )
+    source = require_replace(
+        source,
+        "        window = TierPOPWindow()\n",
+        "        window = TierPOPWindow()\n"
+        "        # Exercise the paginated game/image catalogue and both editable color themes.\n"
+        "        image_library = ImageLibraryDialog(window)\n"
+        "        catalog_names = {entry[\"name\"] for entry in image_library.catalog}\n"
+        "        assert len(image_library.catalog) >= 90, \"Image catalogue is missing starter templates\"\n"
+        "        assert {\"Steve\", \"Herobrine\", \"Entity 303\", \"Null\", \"Wither Skeleton Skull\"} <= catalog_names\n"
+        "        image_library.category.setCurrentText(\"Minecraft entities\")\n"
+        "        assert len(image_library.filtered) == len(MINECRAFT_ENTITIES)\n"
+        "        image_library.next_button.click()\n"
+        "        assert \"Page 2\" in image_library.page_label.text(), \"Image library pagination failed\"\n"
+        "        image_library.close()\n"
+        "        design_dialog = DesignStudioDialog(window._design_config, \"dark\", window)\n"
+        "        design_dialog.palette_mode.setCurrentText(\"Light\")\n"
+        "        design_dialog.palette[\"accent\"] = \"#123456\"\n"
+        "        design_dialog.palette_mode.setCurrentText(\"Dark\")\n"
+        "        design_result = design_dialog.result_config()\n"
+        "        assert design_result[\"palettes\"][\"light\"][\"accent\"] == \"#123456\", \"Light palette edits were lost\"\n"
+        "        apply_button = design_dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Apply)\n"
+        "        apply_button.click()\n"
+        "        assert design_dialog.result() == 1, \"Design Studio Apply button did not accept the changes\"\n",
+        "image library and design studio GUI smoke coverage",
+    )
+    source = require_replace(
+        source,
         "        reset_action.trigger()\n",
         "        original_reset_board = window.reset_board\n"
         "        window.reset_board = lambda: original_reset_board(confirmed=True)\n"
