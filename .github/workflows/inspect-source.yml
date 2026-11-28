@@ -87,11 +87,13 @@ jobs:
           $root = (Get-Location).Path
           $env:PATH = "$env:UPX_DIR;$env:PATH"
           @"
+          from pathlib import Path
+          root = Path(r'$root')
           a = Analysis(
-              [r'$root\\main.py'],
-              pathex=[r'$root'],
+              [str(root / "main.py")],
+              pathex=[str(root)],
               binaries=[],
-              datas=[(r'$root\\assets\\tierpop.ico', 'assets')],
+              datas=[(str(root / "assets" / "tierpop.ico"), "assets")],
               hiddenimports=[],
               hookspath=[],
               hooksconfig={},
@@ -124,7 +126,7 @@ jobs:
               "pyside6/plugins/imageformats/qwebp.dll",
           }
           def keep_entry(entry):
-              name = entry[0].replace("\\\\", "/").lower()
+              name = entry[0].replace(chr(92), "/").lower()
               if name in drop:
                   return False
               if name.startswith("pyside6/plugins/"):
@@ -150,7 +152,7 @@ jobs:
               target_arch=None,
               codesign_identity=None,
               entitlements_file=None,
-              icon=r'$root\\assets\\tierpop.ico',
+              icon=str(root / "assets" / "tierpop.ico"),
           )
           "@ | Set-Content -Path "TierPOP-pruned.spec" -Encoding utf8
           python -m PyInstaller --noconfirm --distpath dist-pruned --workpath build-pruned TierPOP-pruned.spec
