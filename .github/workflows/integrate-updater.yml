@@ -1,0 +1,104 @@
+name: Integrate TierPOP automatic updater
+
+on:
+  push:
+    branches: [features/auto-updater]
+    paths:
+      - 'tools/updater.py'
+      - 'tools/integrate_updater.py'
+      - '.github/workflows/integrate-updater.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  integrate-test:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: features/auto-updater
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Reconstruct and verify v0.5.0 source
+        run: |
+          python - <<'PY'
+          import base64, hashlib, zipfile
+          from pathlib import Path
+
+          root = Path("source")
+          ids = sorted({int(p.stem.split("_")[-1]) for p in (root / "chunks").glob("part_*.b64")} | {int(p.name.split("_")[-1]) for p in (root / "fragments").glob("part_*")})
+          if not ids or ids != list(range(max(ids) + 1)):
+              raise SystemExit(f"Incomplete source chunk sequence: {ids}")
+          pieces = []
+          for i in ids:
+              full = root / "chunks" / f"part_{i:03d}.b64"
+              if full.exists():
+                  pieces.append(full.read_text(encoding="ascii").strip())
+              else:
+                  frags = sorted((root / "fragments" / f"part_{i:03d}").glob("*.b64"))
+                  if not frags:
+                      raise SystemExit(f"Missing chunk {i:03d}")
+                  pieces.append("".join(p.read_text(encoding="ascii").strip() for p in frags))
+          data = base64.b64decode("".join(pieces), validate=True)
+          digest = hashlib.sha256(data).hexdigest()
+          expected = "ba3c83aa72235e25fd8bf5631b967d291b995526bf892b1446c37e35a61c3158"
+          if digest != expected:
+              raise SystemExit(f"Source SHA mismatch: {digest}")
+          Path("work").mkdir(exist_ok=True)
+          with zipfile.ZipFile(__import__("io").BytesIO(data)) as archive:
+              archive.extractall("work")
+          print(f"Verified v0.5.0 source: {len(data)} bytes, SHA-256 {digest}")
+          PY
+      - name: Install Linux Qt runtime and Python dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libopengl0
+          python -m pip install --upgrade pip
+          python -m pip install -r work/TierPOP/requirements.txt
+      - name: Apply updater integration and rebuild source bundle
+        run: python tools/integrate_updater.py
+      - name: Compile application and run all unit tests
+        working-directory: work/TierPOP
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python -m compileall -q .
+          python -m unittest discover -s tests -v
+      - name: Run complete TierPOP GUI smoke test
+        working-directory: work/TierPOP
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python smoke_test.py
+      - name: Verify regenerated archive and source chunks
+        run: |
+          python - <<'PY'
+          import base64, hashlib, zipfile
+          from pathlib import Path
+          root = Path("source/chunks")
+          files = sorted(root.glob("part_*.b64"))
+          encoded = "".join(p.read_text(encoding="ascii").strip() for p in files)
+          data = base64.b64decode(encoded, validate=True)
+          expected = hashlib.sha256(Path("TierPOP-source.zip").read_bytes()).hexdigest()
+          actual = hashlib.sha256(data).hexdigest()
+          if actual != expected:
+              raise SystemExit("Regenerated source chunks do not match the ZIP")
+          with zipfile.ZipFile(__import__("io").BytesIO(data)) as archive:
+              names = set(archive.namelist())
+          for required in ("TierPOP/main.py", "TierPOP/updater.py", "TierPOP/tests/test_updater.py"):
+              if required not in names:
+                  raise SystemExit(f"Missing packaged updater file: {required}")
+          print(f"Verified source: {len(data)} bytes, SHA-256 {actual}, chunks {len(files)}")
+          PY
+      - name: Commit updated app source bundle
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A source README.md
+          git diff --cached --stat
+          git commit -m "Add verified automatic updater to TierPOP v0.5.1"
+          git push origin HEAD:features/auto-updater
