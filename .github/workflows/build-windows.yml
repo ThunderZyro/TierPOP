@@ -194,11 +194,30 @@ jobs:
         if: matrix.id == 'windows'
         shell: pwsh
         working-directory: source/TierPOP
-        run: >-
-          python -m PyInstaller --noconfirm --clean --onefile --windowed
-          --name TierPOP --icon assets/tierpop.ico
-          --add-data "assets/tierpop.ico;assets"
-          --upx-dir "$env:UPX_DIR" main.py
+        run: |
+          # The slim spec keeps only the Qt runtime components TierPOP uses.
+          # PyInstaller finds UPX through PATH; the verified binary is installed above.
+          $env:PATH = "$env:UPX_DIR;$env:PATH"
+          $spec = Join-Path $env:GITHUB_WORKSPACE "packaging/TierPOP-Windows.spec"
+          python -m PyInstaller --noconfirm --clean --distpath dist --workpath build $spec
+          if ($LASTEXITCODE -ne 0) {
+            throw "PyInstaller failed to build the slim Windows executable."
+          }
+
+      - name: Smoke test Windows executable
+        if: matrix.id == 'windows'
+        shell: pwsh
+        working-directory: source/TierPOP
+        run: |
+          $exe = (Resolve-Path "dist/TierPOP.exe").Path
+          $process = Start-Process -FilePath $exe -PassThru -WindowStyle Hidden
+          Start-Sleep -Seconds 8
+          $process.Refresh()
+          if ($process.HasExited) {
+            throw "TierPOP exited during startup. Exit code: $($process.ExitCode)"
+          }
+          Stop-Process -Id $process.Id -Force
+          Write-Host "Slim Windows executable passed startup smoke test."
 
       - name: Build Linux executable
         if: matrix.id == 'linux'
