@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'source/TierPOP-v0.4.4-source.zip.b64'
+      - 'source/chunks/**'
       - '.github/workflows/build-windows.yml'
 
 permissions:
@@ -24,14 +24,17 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Reconstruct verified source ZIP
+      - name: Reconstruct and verify source archive
         shell: pwsh
         run: |
           @'
           import base64, hashlib
           from pathlib import Path
-          payload = Path("source/TierPOP-v0.4.4-source.zip.b64").read_text(encoding="ascii")
-          archive = base64.b64decode("".join(payload.split()), validate=True)
+          chunks = sorted(Path("source/chunks").glob("part_*.b64"))
+          if len(chunks) != 18:
+              raise SystemExit(f"Expected 18 source chunks, found {len(chunks)}")
+          payload = "".join(p.read_text(encoding="ascii").strip() for p in chunks)
+          archive = base64.b64decode(payload, validate=True)
           expected = "314934eb86bf16d7f0fd86da5c9f358ff7ee8fe192c8da9c68e052eca9416ac7"
           actual = hashlib.sha256(archive).hexdigest()
           if actual != expected:
