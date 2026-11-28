@@ -1,28 +1,61 @@
 # TierPOP
 
-TierPOP is an independent Windows desktop tier-list maker. It is not affiliated with TierMaker and does not use TierMaker's code, branding, or template library.
+TierPOP is an independent desktop tier-list maker. It is not affiliated with TierMaker and does not use TierMaker's code, branding, or template library.
+
+## Downloads
+
+Choose your operating system. These links download the actual app package directly from the latest GitHub Release.
+
+- **Linux (Ubuntu 22.04+ · x86_64):** [Download TierPOP for Linux](https://github.com/ThunderZyro/TierPOP/releases/latest/download/TierPOP-Linux-x86_64.tar.gz)
+- **Windows (10/11 · x64):** [Download TierPOP for Windows](https://github.com/ThunderZyro/TierPOP/releases/latest/download/TierPOP-Windows-x64.exe)
+- **Mac (Apple Silicon · M1/M2/M3/M4):** [Download TierPOP for Apple Silicon](https://github.com/ThunderZyro/TierPOP/releases/latest/download/TierPOP-macOS-AppleSilicon.zip)
+- **Mac (Intel · x86_64):** [Download TierPOP for Intel Mac](https://github.com/ThunderZyro/TierPOP/releases/latest/download/TierPOP-macOS-Intel.zip)
+
+The links above always point to the latest published desktop release. Clicking one downloads that platform's package; the browser may place it in your Downloads folder or ask where to save it.
+
+## Installing and launching
+
+### Windows 10/11
+
+1. Download `TierPOP-Windows-x64.exe`.
+2. Double-click it to launch TierPOP.
+
+### Linux
+
+1. Download and extract `TierPOP-Linux-x86_64.tar.gz`.
+2. Open a terminal in the extracted folder.
+3. Run:
+
+   ```bash
+   chmod +x TierPOP
+   ./TierPOP
+   ```
+
+### macOS
+
+1. Download the ZIP matching your Mac's processor (Apple Silicon or Intel).
+2. Open the ZIP and move `TierPOP.app` to Applications.
+3. The app is not notarized with an Apple Developer ID. On first launch, Control-click `TierPOP.app`, choose **Open**, then confirm **Open** if macOS blocks an unidentified developer app.
+
+## Offline and privacy
+
+TierPOP's core tier-list editor runs locally on your computer. It does not require an account, a hosted website, or a remote application server. The source is checked during each build for common network-client imports, and the platform packages are built natively on their target operating systems.
+
+Your operating system may still use its own network services, and downloading updates requires an internet connection.
 
 ## Build status
 
-The complete v0.4.4 source bundle is stored in this repository as 18 Base64 chunks under `source/chunks/` and `source/fragments/`. The Windows workflow reconstructs the ZIP and verifies its SHA-256 checksum.
+The complete v0.4.4 source bundle is stored in this repository as 18 Base64 chunks under `source/chunks/` and `source/fragments/`. The workflow reconstructs the ZIP and verifies its SHA-256 checksum before building.
 
-The workflow publishes the verified source ZIP as the `TierPOP-Source` artifact before installing dependencies or packaging the app. This means the source can still be downloaded and inspected even if a later test or Windows packaging step fails.
+GitHub Actions builds and tests four native targets:
 
-After a successful Windows build, the workflow also publishes:
+- Windows 10/11 x64 (`TierPOP.exe`)
+- Linux x86_64 (`TierPOP`)
+- macOS Apple Silicon ARM64 (`TierPOP.app`)
+- macOS Intel x86_64 (`TierPOP.app`)
 
-- `TierPOP-Windows` — contains `TierPOP.exe`
-
-Check the [Actions tab](https://github.com/ThunderZyro/TierPOP/actions) and open the latest successful run to download its artifacts. The workflow compiles the Python sources, runs the unit tests, builds the executable with PyInstaller, and verifies that the EXE exists before upload.
-
-The executable is built on GitHub's hosted Windows runner, so you do not need C++, Python, Visual Studio, or a compiler installed on your PC. TierPOP's core editing features work offline and do not require an account.
-
-## Current version
-
-- Version: v0.4.4
-- Target: Windows 10/11 x64
-- Executable: `TierPOP.exe`
-- Build workflow: [Build TierPOP for Windows](https://github.com/ThunderZyro/TierPOP/actions/workflows/build-windows.yml)
+All platform builds must pass before the release workflow publishes the direct downloads.
 
 ## Development
 
-The source archive contains the editor, tests, icon assets, and build workflow. The workflow is the authoritative check for source integrity, tests, and Windows packaging.
+The source archive contains the editor, tests, icon assets, and build workflow. See the [Build TierPOP workflow](https://github.com/ThunderZyro/TierPOP/actions/workflows/build-windows.yml) for build and test results.

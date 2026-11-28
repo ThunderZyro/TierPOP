@@ -1,4 +1,4 @@
-name: Build TierPOP for Windows
+name: Build TierPOP for Windows, Linux and macOS
 
 on:
   push:
@@ -9,50 +9,71 @@ permissions:
   contents: write
 
 concurrency:
-  group: tierpop-windows-${{ github.ref }}
+  group: tierpop-desktop-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  build-windows:
-    name: Test and package Windows app
-    runs-on: windows-latest
-    timeout-minutes: 30
+  build-desktop:
+    name: Build ${{ matrix.label }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: windows
+            label: Windows 10/11 x64
+            os: windows-latest
+          - id: linux
+            label: Linux x86_64
+            os: ubuntu-22.04
+          - id: macos-arm64
+            label: macOS Apple Silicon
+            os: macos-15
+          - id: macos-intel
+            label: macOS Intel
+            os: macos-15-intel
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+
     steps:
       - name: Check out source
         uses: actions/checkout@v4
 
       - name: Reconstruct and verify source archive
-        shell: pwsh
+        shell: bash
         run: |
-          @'
-          import base64, hashlib
+          python - <<'PY'
+          import base64
+          import hashlib
+          import zipfile
           from pathlib import Path
 
           root = Path("source")
-          payload_parts = []
+          parts = []
           for index in range(18):
               full = root / "chunks" / f"part_{index:03d}.b64"
               if full.exists():
-                  payload_parts.append(full.read_text(encoding="ascii").strip())
+                  parts.append(full.read_text(encoding="ascii").strip())
                   continue
               fragments = sorted((root / "fragments" / f"part_{index:03d}").glob("*.b64"))
               if not fragments:
                   raise SystemExit(f"Missing source chunk {index:03d}")
-              payload_parts.append("".join(p.read_text(encoding="ascii").strip() for p in fragments))
+              parts.append("".join(p.read_text(encoding="ascii").strip() for p in fragments))
 
-          archive = base64.b64decode("".join(payload_parts), validate=True)
+          archive = base64.b64decode("".join(parts), validate=True)
           expected = "314934eb86bf16d7f0fd86da5c9f358ff7ee8fe192c8da9c68e052eca9416ac7"
           actual = hashlib.sha256(archive).hexdigest()
           if actual != expected:
               raise SystemExit(f"Source archive SHA-256 mismatch: {actual}")
+
           Path("TierPOP-source.zip").write_bytes(archive)
+          Path("source").mkdir(exist_ok=True)
+          with zipfile.ZipFile("TierPOP-source.zip") as bundle:
+              bundle.extractall("source")
           print(f"Verified source archive: {len(archive)} bytes, SHA-256 {actual}")
-          '@ | Set-Content -Encoding ascii reconstruct.py
-          python reconstruct.py
-          New-Item -ItemType Directory -Force source | Out-Null
-          Expand-Archive -LiteralPath TierPOP-source.zip -DestinationPath source
+          PY
 
       - name: Upload verified source bundle
+        if: matrix.id == 'windows'
         uses: actions/upload-artifact@v4
         with:
           name: TierPOP-Source
@@ -68,7 +89,7 @@ jobs:
           cache-dependency-path: source/TierPOP/requirements.txt
 
       - name: Install dependencies
-        shell: pwsh
+        shell: bash
         working-directory: source/TierPOP
         run: |
           python -m pip install --upgrade pip
@@ -76,10 +97,10 @@ jobs:
           python -m pip install "pyinstaller>=6,<7"
 
       - name: Verify app has no network-client dependencies
-        shell: pwsh
+        shell: bash
         working-directory: source/TierPOP
         run: |
-          @'
+          python - <<'PY'
           import ast
           from pathlib import Path
 
@@ -101,7 +122,6 @@ jobs:
                   continue
               scanned += 1
               for node in ast.walk(tree):
-                  module = None
                   if isinstance(node, ast.Import):
                       for alias in node.names:
                           module = alias.name
@@ -123,19 +143,27 @@ jobs:
               print("\\n".join(findings))
               raise SystemExit(1)
 
-          print(f"Offline import audit passed: scanned {scanned} app Python files; no common network-client imports/calls found.")
-          '@ | Set-Content -Encoding utf8 audit_offline.py
-          python audit_offline.py
+          print(f"Offline import audit passed: scanned {scanned} app Python files.")
+          PY
 
       - name: Compile all Python sources
         run: python -m compileall -q .
         working-directory: source/TierPOP
 
-      - name: Run source tests
+      - name: Run source tests (Windows)
+        if: runner.os == 'Windows'
+        run: python -m unittest discover -s tests -v
+        working-directory: source/TierPOP
+
+      - name: Run source tests (Linux and macOS)
+        if: runner.os != 'Windows'
+        env:
+          QT_QPA_PLATFORM: offscreen
         run: python -m unittest discover -s tests -v
         working-directory: source/TierPOP
 
       - name: Install and verify UPX compressor
+        if: matrix.id == 'windows'
         shell: pwsh
         run: |
           $archive = Join-Path $env:RUNNER_TEMP "upx-5.3.1-win64.zip"
@@ -154,15 +182,34 @@ jobs:
           "UPX_DIR=$($upx.DirectoryName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           & $upx.FullName --version
 
-      - name: Build standalone Windows executable
+      - name: Build Windows executable
+        if: matrix.id == 'windows'
+        shell: pwsh
+        working-directory: source/TierPOP
         run: >-
           python -m PyInstaller --noconfirm --clean --onefile --windowed
           --name TierPOP --icon assets/tierpop.ico
           --add-data "assets/tierpop.ico;assets"
           --upx-dir "$env:UPX_DIR" main.py
-        working-directory: source/TierPOP
 
-      - name: Verify executable was created
+      - name: Build Linux executable
+        if: matrix.id == 'linux'
+        shell: bash
+        working-directory: source/TierPOP
+        run: |
+          python -m PyInstaller --noconfirm --clean --onefile --windowed \
+            --name TierPOP --add-data "assets/tierpop.ico:assets" main.py
+
+      - name: Build macOS application
+        if: startsWith(matrix.id, 'macos-')
+        shell: bash
+        working-directory: source/TierPOP
+        run: |
+          python -m PyInstaller --noconfirm --clean --onefile --windowed \
+            --name TierPOP --add-data "assets/tierpop.ico:assets" main.py
+
+      - name: Package Windows download
+        if: matrix.id == 'windows'
         shell: pwsh
         working-directory: source/TierPOP
         run: |
@@ -170,40 +217,92 @@ jobs:
             throw "PyInstaller did not create dist/TierPOP.exe"
           }
           $file = Get-Item "dist/TierPOP.exe"
-          if ($file.Length -lt 1000000) {
-            throw "TierPOP.exe is unexpectedly small ($($file.Length) bytes)"
+          if ($file.Length -lt 1000000 -or $file.Length -gt 180MB) {
+            throw "Windows executable size is outside the allowed range: $($file.Length) bytes"
           }
-          $sizeMb = [math]::Round($file.Length / 1MB, 2)
-          Write-Host "Compressed TierPOP.exe size: $sizeMb MB"
-          if ($file.Length -gt 180MB) {
-            throw "TierPOP.exe is still too large ($sizeMb MB); investigate unused Qt components."
-          }
+          Copy-Item "dist/TierPOP.exe" "$env:GITHUB_WORKSPACE/TierPOP-Windows-x64.exe"
+          Write-Host "Windows EXE: $([math]::Round($file.Length / 1MB, 2)) MB"
           Get-FileHash "dist/TierPOP.exe" -Algorithm SHA256 | Format-List
 
-      - name: Upload Windows executable artifact
+      - name: Package Linux download
+        if: matrix.id == 'linux'
+        shell: bash
+        working-directory: source/TierPOP
+        run: |
+          test -f dist/TierPOP
+          install -m 755 dist/TierPOP "$RUNNER_TEMP/TierPOP"
+          tar -czf "$GITHUB_WORKSPACE/TierPOP-Linux-x86_64.tar.gz" -C "$RUNNER_TEMP" TierPOP
+          test -s "$GITHUB_WORKSPACE/TierPOP-Linux-x86_64.tar.gz"
+
+      - name: Package macOS Apple Silicon download
+        if: matrix.id == 'macos-arm64'
+        shell: bash
+        working-directory: source/TierPOP
+        run: |
+          test -d dist/TierPOP.app
+          ditto -c -k --sequesterRsrc --keepParent dist/TierPOP.app \
+            "$GITHUB_WORKSPACE/TierPOP-macOS-AppleSilicon.zip"
+          test -s "$GITHUB_WORKSPACE/TierPOP-macOS-AppleSilicon.zip"
+
+      - name: Package macOS Intel download
+        if: matrix.id == 'macos-intel'
+        shell: bash
+        working-directory: source/TierPOP
+        run: |
+          test -d dist/TierPOP.app
+          ditto -c -k --sequesterRsrc --keepParent dist/TierPOP.app \
+            "$GITHUB_WORKSPACE/TierPOP-macOS-Intel.zip"
+          test -s "$GITHUB_WORKSPACE/TierPOP-macOS-Intel.zip"
+
+      - name: Upload platform download
         uses: actions/upload-artifact@v4
         with:
-          name: TierPOP-Windows
-          path: source/TierPOP/dist/TierPOP.exe
+          name: TierPOP-release-${{ matrix.id }}
+          path: |
+            TierPOP-Windows-x64.exe
+            TierPOP-Linux-x86_64.tar.gz
+            TierPOP-macOS-AppleSilicon.zip
+            TierPOP-macOS-Intel.zip
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 7
 
-      - name: Publish direct EXE download
-        if: github.ref == 'refs/heads/main'
-        shell: pwsh
+  publish-release:
+    name: Publish all desktop downloads
+    needs: build-desktop
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Download all platform packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: TierPOP-release-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Verify all downloads are present
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s release-assets/TierPOP-Windows-x64.exe
+          test -s release-assets/TierPOP-Linux-x86_64.tar.gz
+          test -s release-assets/TierPOP-macOS-AppleSilicon.zip
+          test -s release-assets/TierPOP-macOS-Intel.zip
+          ls -lh release-assets
+
+      - name: Publish direct downloads on GitHub Releases
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           TARGET_SHA: ${{ github.sha }}
         run: |
-          $tag = "v0.4.4-windows.2"
-          $asset = "source/TierPOP/dist/TierPOP.exe"
-          gh release view $tag --repo $env:REPOSITORY *> $null
-          if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag $asset --repo $env:REPOSITORY --clobber
-          } else {
-            gh release create $tag $asset --repo $env:REPOSITORY --target $env:TARGET_SHA --title "TierPOP v0.4.4 - Windows" --notes "Standalone Windows x64 executable. Compressed with UPX, built and tested by GitHub Actions. TierPOP's core tier-list editing is local and works offline."
-          }
-          if ($LASTEXITCODE -ne 0) {
-            throw "Failed to publish TierPOP.exe as a GitHub Release asset."
-          }
+          set -euo pipefail
+          tag="v0.4.5-desktop.1"
+          if gh release view "$tag" --repo "$REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" release-assets/* --repo "$REPOSITORY" --clobber
+          else
+            gh release create "$tag" release-assets/* --repo "$REPOSITORY" \
+              --target "$TARGET_SHA" \
+              --title "TierPOP v0.4.5 - Windows, Linux and macOS" \
+              --notes "Standalone TierPOP desktop downloads for Windows x64, Linux x86_64, macOS Apple Silicon and macOS Intel. Core tier-list editing is local and works offline. The macOS app is not notarized; on first launch, Control-click the app and choose Open if Gatekeeper blocks it."
+          fi
