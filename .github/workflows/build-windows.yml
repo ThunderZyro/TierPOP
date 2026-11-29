@@ -2,7 +2,7 @@ name: Build TierPOP for Windows, Linux and macOS
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'redesign/in-app-experience']
   workflow_dispatch:
 
 permissions:
@@ -71,6 +71,11 @@ jobs:
               bundle.extractall("source")
           print(f"Verified source archive: {len(archive)} bytes, SHA-256 {actual}")
           PY
+
+      - name: Apply TierPOP v0.6.0 in-app redesign
+        shell: bash
+        run: |
+          python overrides/apply_redesign.py
 
       - name: Upload verified source bundle
         if: matrix.id == 'windows'
@@ -324,12 +329,12 @@ jobs:
           TARGET_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          tag="v0.5.1-desktop.1"
+          tag="v0.6.0-desktop.1"
           if gh release view "$tag" --repo "$REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$tag" release-assets/* --repo "$REPOSITORY" --clobber
           else
             gh release create "$tag" release-assets/* --repo "$REPOSITORY" \
               --target "$TARGET_SHA" \
-              --title "TierPOP v0.5.1 - Automatic desktop updater" \
-              --notes "TierPOP v0.5.1 standalone desktop downloads for Windows x64, Linux x86_64, macOS Apple Silicon and macOS Intel. Includes a paginated Image Library, Google Images search shortcuts, Minecraft/game character catalogues, and a customizable Design Studio. Core tier-list editing is local and works offline. The macOS app is not notarized; on first launch, Control-click the app and choose Open if Gatekeeper blocks it."
+              --title "TierPOP v0.6.0 - The full in-app redesign" \
+              --notes "TierPOP v0.6.0 standalone desktop downloads for Windows x64, Linux x86_64, macOS Apple Silicon and macOS Intel. Includes an in-app home screen, Minecraft Characters POP and Palworld Pals POP collections, a built-in guide, an embedded Design Studio, animated drag-and-drop, and Ctrl+mouse-wheel tile zoom. Core tier-list editing is local and works offline. The macOS app is not notarized; on first launch, Control-click the app and choose Open if Gatekeeper blocks it."
           fi
