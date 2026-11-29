@@ -74,7 +74,7 @@ jobs:
           print(f"Verified source archive: {len(archive)} bytes, SHA-256 {actual}")
           PY
 
-      - name: Apply TierPOP v0.7.0 enhancements
+      - name: Apply TierPOP v0.7.1 updater fix
         shell: bash
         run: |
           python overrides/apply_redesign.py
