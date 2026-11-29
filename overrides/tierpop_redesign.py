@@ -10,6 +10,7 @@ collections, an embedded design page, a guide, zoom controls, and motion.
 from copy import deepcopy
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+from threading import Event
 from urllib.parse import urlparse
 import hashlib
 import json
@@ -945,6 +946,11 @@ class GalleryThumbnailLoader(QObject):
         self.jobs = dict(jobs)
         self.cache_dir = cache_dir
         self.generation = int(generation)
+        self.cancel_event = Event()
+
+    def cancel(self):
+        """Request a cooperative stop without touching Qt objects from this thread."""
+        self.cancel_event.set()
 
     def _fetch_one(self, item):
         key, url = item
@@ -976,18 +982,22 @@ class GalleryThumbnailLoader(QObject):
 
             payload = b""
             for attempt in range(2):
+                if self.cancel_event.is_set():
+                    return key, b""
                 try:
-                    with urllib.request.urlopen(request, timeout=14) as response:
+                    with urllib.request.urlopen(request, timeout=6) as response:
                         final_url = urlparse(response.geturl())
                         if final_url.scheme != "https" or final_url.hostname not in ALLOWED_GALLERY_HOSTS:
                             return key, b""
                         payload = response.read(MAX_GALLERY_BYTES + 1)
+                    if self.cancel_event.is_set():
+                        return key, b""
                     if _tp_valid_image_payload(payload):
                         break
                     payload = b""
                 except (OSError, urllib.error.URLError, urllib.error.HTTPError):
                     payload = b""
-                if attempt == 0:
+                if attempt == 0 and not self.cancel_event.is_set():
                     time.sleep(0.35)
 
             if not payload:
@@ -1010,19 +1020,25 @@ class GalleryThumbnailLoader(QObject):
     def run(self):
         total = len(self.jobs)
         done = 0
-        with ThreadPoolExecutor(max_workers=3) as pool:
-            futures = [pool.submit(self._fetch_one, item) for item in self.jobs.items()]
-            for future in as_completed(futures):
-                try:
-                    key, payload = future.result()
-                except Exception:
-                    key, payload = "", b""
-                if key:
-                    # Emit failures too; blank cards now get a visible status.
-                    self.imageReady.emit(key, payload, self.generation)
-                done += 1
-                self.progress.emit(done, total, self.generation)
-        self.finished.emit()
+        try:
+            with ThreadPoolExecutor(max_workers=3) as pool:
+                futures = [pool.submit(self._fetch_one, item) for item in self.jobs.items()]
+                for future in as_completed(futures):
+                    if self.cancel_event.is_set():
+                        for pending in futures:
+                            pending.cancel()
+                        break
+                    try:
+                        key, payload = future.result()
+                    except Exception:
+                        key, payload = "", b""
+                    if key:
+                        # Emit failures too; blank cards now get a visible status.
+                        self.imageReady.emit(key, payload, self.generation)
+                    done += 1
+                    self.progress.emit(done, total, self.generation)
+        finally:
+            self.finished.emit()
 
 
 REDESIGN_QSS = r"""
@@ -1661,6 +1677,8 @@ def _tp_show_thumbnail(window, image_key, payload):
 
 
 def _tp_start_thumbnail_loader(window):
+    if getattr(window, "_tp_closing_after_gallery", False):
+        return
     jobs = _tp_thumbnail_jobs(window)
     if not jobs:
         return
@@ -1681,12 +1699,17 @@ def _tp_start_thumbnail_loader(window):
     thread.finished.connect(worker.deleteLater)
     def finish_thumbnail_thread():
         window._tp_thumbnail_thread = None
+        window._tp_thumbnail_worker = None
+        if getattr(window, "_tp_closing_after_gallery", False):
+            window._tp_thumbnail_reload_pending = False
+            return
         if getattr(window, "_tp_thumbnail_reload_pending", False):
             window._tp_thumbnail_reload_pending = False
             _tp_start_thumbnail_loader(window)
     thread.finished.connect(finish_thumbnail_thread)
     thread.finished.connect(thread.deleteLater)
     window._tp_thumbnail_thread = thread
+    window._tp_thumbnail_worker = worker
     thread.start()
 
 
@@ -2065,6 +2088,7 @@ def install(namespace):
     old_load_project = window_cls._load_project_file
     old_set_theme = window_cls.set_theme
     old_set_tile_size = window_cls.set_tile_size
+    old_close_event = window_cls.closeEvent
     old_apply_size = tile_cls.apply_size
     old_mouse_move = tile_cls.mouseMoveEvent
 
@@ -2122,6 +2146,21 @@ def install(namespace):
         if hasattr(self, "tile_scale"):
             _tp_set_tile_scale(self, self.tile_scale, persist=False)
         return result
+
+    def close_event(self, event):
+        thread = getattr(self, "_tp_thumbnail_thread", None)
+        if thread is not None and thread.isRunning():
+            self._tp_closing_after_gallery = True
+            worker = getattr(self, "_tp_thumbnail_worker", None)
+            if worker is not None:
+                worker.cancel()
+            thread.requestInterruption()
+            if not getattr(self, "_tp_close_waiting_for_gallery", False):
+                self._tp_close_waiting_for_gallery = True
+                thread.finished.connect(self.close)
+            event.ignore()
+            return
+        old_close_event(self, event)
 
     def event_filter(self, watched, event):
         if (
@@ -2213,6 +2252,7 @@ def install(namespace):
     window_cls.set_theme = set_theme
     window_cls.set_tile_size = set_tile_size
     window_cls.eventFilter = event_filter
+    window_cls.closeEvent = close_event
     window_cls.open_design_studio = open_design
     window_cls.open_image_library = open_library
     window_cls.new_board = new_board
