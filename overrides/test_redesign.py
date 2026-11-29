@@ -39,10 +39,10 @@ class RedesignDataTests(unittest.TestCase):
         for url in MINECRAFT_ICON_URLS.values():
             parsed = urlparse(url)
             self.assertEqual(parsed.scheme, "https")
-            self.assertEqual(parsed.hostname, "skinrender.dev")
+            self.assertEqual(parsed.hostname, "mc-api.bisai.dev")
 
     def test_gallery_hosts_are_narrowly_allowlisted(self):
-        self.assertEqual(ALLOWED_GALLERY_HOSTS, {"cdn.paldb.cc", "skinrender.dev"})
+        self.assertEqual(ALLOWED_GALLERY_HOSTS, {"cdn.paldb.cc", "mc-api.bisai.dev"})
 
 
 
