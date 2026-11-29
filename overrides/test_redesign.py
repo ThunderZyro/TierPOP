@@ -1,6 +1,7 @@
+import os
 import unittest
 
-from tierpop_redesign import (\n    ALLOWED_GALLERY_HOSTS, MINECRAFT_ICON_URLS, PALWORLD_ICON_URLS,\n    PALWORLD_PALS, normalize_scale,\n)\nfrom urllib.parse import urlparse
+from tierpop_redesign import (\n    ALLOWED_GALLERY_HOSTS, MINECRAFT_ICON_URLS, PALWORLD_ICON_URLS,\n    PALWORLD_PALS, normalize_scale, _collection_data,\n)\nfrom urllib.parse import urlparse
 
 
 class RedesignDataTests(unittest.TestCase):
@@ -37,6 +38,57 @@ class RedesignDataTests(unittest.TestCase):
 
     def test_gallery_hosts_are_narrowly_allowlisted(self):
         self.assertEqual(ALLOWED_GALLERY_HOSTS, {"cdn.paldb.cc", "skinrender.dev"})
+
+
+
+class RedesignWindowIntegrationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtWidgets import QApplication
+        import main as main_module
+        import tierpop_redesign
+
+        cls.app = QApplication.instance() or QApplication([])
+        tierpop_redesign.install(vars(main_module))
+        cls.window = main_module.TierPOPWindow()
+        cls.main_module = main_module
+        cls.redesign = tierpop_redesign
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.window.close()
+        cls.app.processEvents()
+
+    def test_all_primary_pages_are_present(self):
+        self.assertEqual(
+            set(self.window._tp_pages),
+            {"home", "board", "design", "library", "collection", "guide"},
+        )
+
+    def test_design_and_library_open_inside_the_main_window(self):
+        self.window.open_design_studio()
+        self.assertEqual(self.window._tp_active_page, "design")
+        self.assertIs(self.window._tp_stack.currentWidget(), self.window._tp_pages["design"])
+
+        self.window.open_image_library()
+        self.assertEqual(self.window._tp_active_page, "library")
+        self.assertIs(self.window._tp_stack.currentWidget(), self.window._tp_pages["library"])
+
+    def test_character_packs_are_available_to_the_landing_page(self):
+        minecraft_title, _game, minecraft = _collection_data("minecraft")
+        palworld_title, _game, pals = _collection_data("palworld")
+        self.assertEqual(minecraft_title, "Minecraft Characters POP")
+        self.assertEqual(palworld_title, "Palworld Pals POP")
+        self.assertGreaterEqual(len(minecraft), 70)
+        self.assertEqual(len(pals), len(PALWORLD_PALS))
+
+    def test_continuous_zoom_updates_tile_dimensions(self):
+        original = (self.window.tile_width, self.window.tile_height)
+        self.redesign._tp_set_tile_scale(self.window, 1.25, persist=False)
+        self.assertGreater(self.window.tile_width, original[0])
+        self.assertGreater(self.window.tile_height, original[1])
+        self.redesign._tp_set_tile_scale(self.window, 1.0, persist=False)
 
 
 if __name__ == "__main__":
