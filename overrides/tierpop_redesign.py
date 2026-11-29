@@ -1244,6 +1244,8 @@ def _build_home(window):
     titles.addWidget(_heading("Home", "Start a ranking or open a project you already have."))
     top.addLayout(titles, 1)
     top.addWidget(_make_button("Open project…", window.open_project, False))
+    window._tp_home_update_button = _make_button("Check for updates", lambda: window.update_manager.check_now(), False, True)
+    top.addWidget(window._tp_home_update_button)
     top.addWidget(_make_button("＋  New board", lambda: _tp_new_board(window), True))
     layout.addLayout(top)
 
@@ -1284,9 +1286,6 @@ def _build_home(window):
     footer.addWidget(_make_button("Open guide", lambda: _set_page(window, "guide"), False, True))
     layout.addLayout(footer)
     layout.addStretch(1)
-    window._tp_home_update_button = _make_button(
-        "Check for updates", lambda: window.update_manager.check_now(), False, True
-    )
     return page
 
 
@@ -1669,10 +1668,6 @@ def _tp_render_collection(window, query=""):
         picture.setAlignment(Qt.AlignmentFlag.AlignCenter)
         picture.setFixedSize(88, 88)
         picture.setObjectName("tpCharacterPlaceholder")
-        picture.setStyleSheet(
-            "background:#343a43; border:1px solid #4b525d; border-radius:7px; "
-            "color:#e2ddcc; font-size:23pt; font-weight:700;"
-        )
         picture.setScaledContents(False)
         card_layout.addWidget(picture, 0, Qt.AlignmentFlag.AlignCenter)
         image_key = f"{getattr(window, '_tp_collection_key', 'minecraft')}:{name}"
@@ -2184,7 +2179,6 @@ def install(namespace):
         app = QApplication.instance()
         if app:
             app.installEventFilter(self)
-        self._tp_home_update_button.setVisible(False)  # The sidebar owns the persistent update action.
         app = QApplication.instance()
         if app:
             self.set_theme(getattr(self, "_current_theme", "dark"), persist=False)
