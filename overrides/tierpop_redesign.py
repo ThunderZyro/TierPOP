@@ -1007,6 +1007,15 @@ def _collection_data(key):
 
 def _build_collection(window):
     page, layout = _make_scroll_page()
+    window._tp_collection_scroll = page.findChild(QScrollArea)
+    window._tp_thumbnail_debounce = QTimer(window)
+    window._tp_thumbnail_debounce.setSingleShot(True)
+    window._tp_thumbnail_debounce.setInterval(140)
+    window._tp_thumbnail_debounce.timeout.connect(lambda: _tp_start_thumbnail_loader(window))
+    if window._tp_collection_scroll is not None:
+        window._tp_collection_scroll.verticalScrollBar().valueChanged.connect(
+            lambda _value: window._tp_thumbnail_debounce.start()
+        )
     top = QHBoxLayout()
     back = _make_button("←  All collections", lambda: _set_page(window, "library"))
     top.addWidget(back)
@@ -1123,18 +1132,29 @@ def _tp_render_collection(window, query=""):
 def _tp_thumbnail_jobs(window):
     key = getattr(window, "_tp_collection_key", "minecraft")
     if key == "palworld":
-        return {
-            f"palworld:{name}": url
-            for name, url in PALWORLD_ICON_URLS.items()
-            if f"palworld:{name}" in window._tp_thumbnail_labels
-        }
-    if key == "minecraft":
-        return {
-            f"minecraft:{name}": url
-            for name, url in MINECRAFT_ICON_URLS.items()
-            if f"minecraft:{name}" in window._tp_thumbnail_labels
-        }
-    return {}
+        source = PALWORLD_ICON_URLS
+    elif key == "minecraft":
+        source = MINECRAFT_ICON_URLS
+    else:
+        return {}
+
+    scroll = getattr(window, "_tp_collection_scroll", None)
+    if scroll is None:
+        return {}
+    viewport = scroll.viewport()
+    # Only download thumbnails that are currently on screen (plus a small
+    # prefetch margin). Scrolling asks for the next visible batch.
+    visible = viewport.rect().adjusted(0, -130, 0, 130)
+    jobs = {}
+    for name, url in source.items():
+        image_key = f"{key}:{name}"
+        label = window._tp_thumbnail_labels.get(image_key)
+        if label is None:
+            continue
+        position = label.mapTo(viewport, QPoint(0, 0))
+        if visible.intersects(QRect(position, label.size())):
+            jobs[image_key] = url
+    return jobs
 
 
 def _tp_show_thumbnail(window, image_key, payload):
