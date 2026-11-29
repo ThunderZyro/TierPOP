@@ -8,10 +8,14 @@ collections, an embedded design page, a guide, zoom controls, and motion.
 """
 
 from copy import deepcopy
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+from urllib.parse import urlparse
 import json
+import urllib.request
 
-from PySide6.QtCore import Qt, QEvent, QPropertyAnimation, QEasingCurve, QTimer, QUrl, QRect, QPoint, QMimeData
-from PySide6.QtGui import QColor, QDesktopServices
+from PySide6.QtCore import Qt, QEvent, QPropertyAnimation, QEasingCurve, QTimer, QUrl, QRect, QPoint, QMimeData, QObject, QThread, Signal, Slot, QStandardPaths
+from PySide6.QtGui import QColor, QDesktopServices, QImage, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QFrame, QGraphicsDropShadowEffect,
     QGraphicsOpacityEffect, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
@@ -73,6 +77,133 @@ PALWORLD_PALS = [
     ("Paladius", "The holy knight"),
     ("Necromus", "The dark knight"),
 ]
+
+PALWORLD_ICON_URLS = {
+    "Lamball": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_SheepBall_icon_normal.webp",
+    "Cattiva": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_PinkCat_icon_normal.webp",
+    "Chikipi": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_ChickenPal_icon_normal.webp",
+    "Foxparks": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_Kitsunebi_icon_normal.webp",
+    "Lifmunk": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_Carbunclo_icon_normal.webp",
+    "Fuack": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_BluePlatypus_icon_normal.webp",
+    "Sparkit": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_ElecCat_icon_normal.webp",
+    "Tanzee": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_Monkey_icon_normal.webp",
+    "Rooby": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_FlameBambi_icon_normal.webp",
+    "Pengullet": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_Penguin_icon_normal.webp",
+    "Gumoss": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_PlantSlime_icon_normal.webp",
+    "Daedream": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_DreamDemon_icon_normal.webp",
+    "Depresso": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_NegativeKoala_icon_normal.webp",
+    "Cremis": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_WoolFox_icon_normal.webp",
+    "Nox": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_NightFox_icon_normal.webp",
+    "Fuddler": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_CuteMole_icon_normal.webp",
+    "Killamari": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_NegativeOctopus_icon_normal.webp",
+    "Tocotoco": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_ColorfulBird_icon_normal.webp",
+    "Flopie": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_FlowerRabbit_icon_normal.webp",
+    "Mozzarina": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_CowPal_icon_normal.webp",
+    "Caprity": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_BerryGoat_icon_normal.webp",
+    "Eikthyrdeer": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_Deer_icon_normal.webp",
+    "Nitewing": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_HawkBird_icon_normal.webp",
+    "Galeclaw": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_Eagle_icon_normal.webp",
+    "Direhowl": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_Garm_icon_normal.webp",
+    "Tombat": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_CatBat_icon_normal.webp",
+    "Dumud": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_LazyCatfish_icon_normal.webp",
+    "Digtoise": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_DrillGame_icon_normal.webp",
+    "Chillet": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_WeaselDragon_icon_normal.webp",
+    "Arsox": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_FlameBuffalo_icon_normal.webp",
+    "Broncherry": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_SakuraSaurus_icon_normal.webp",
+    "Incineram": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_Baphomet_icon_normal.webp",
+    "Leezpunk": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_LizardMan_icon_normal.webp",
+    "Anubis": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_Anubis_icon_normal.webp",
+    "Grizzbolt": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_ElecPanda_icon_normal.webp",
+    "Jormuntide": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_Umihebi_icon_normal.webp",
+    "Faleris": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_Horus_icon_normal.webp",
+    "Kitsun": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_AmaterasuWolf_icon_normal.webp",
+    "Warsect": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_HerculesBeetle_icon_normal.webp",
+    "Orserk": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_ThunderDragonMan_icon_normal.webp",
+    "Shadowbeak": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_BlackGriffon_icon_normal.webp",
+    "Frostallion": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_IceHorse_icon_normal.webp",
+    "Jetragon": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_JetDragon_icon_normal.webp",
+    "Paladius": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_SaintCentaur_icon_normal.webp",
+    "Necromus": "https://cdn.paldb.cc/image/Pal/Texture/PalIcon/Normal/T_BlackCentaur_icon_normal.webp",
+}
+
+MINECRAFT_ICON_URLS = {
+    "Creeper": "https://skinrender.dev/render/mob/creeper/head?size=128",
+    "Zombie": "https://skinrender.dev/render/mob/zombie/head?size=128",
+    "Skeleton": "https://skinrender.dev/render/mob/skeleton/head?size=128",
+    "Spider": "https://skinrender.dev/render/mob/spider/head?size=128",
+    "Enderman": "https://skinrender.dev/render/mob/enderman/head?size=128",
+    "Slime": "https://skinrender.dev/render/mob/slime/head?size=128",
+    "Pig": "https://skinrender.dev/render/mob/pig/head?size=128",
+    "Cow": "https://skinrender.dev/render/mob/cow/head?size=128",
+    "Sheep": "https://skinrender.dev/render/mob/sheep/head?size=128",
+    "Chicken": "https://skinrender.dev/render/mob/chicken/head?size=128",
+    "Wolf": "https://skinrender.dev/render/mob/wolf/head?size=128",
+    "Villager": "https://skinrender.dev/render/mob/villager/head?size=128",
+}
+
+ALLOWED_GALLERY_HOSTS = {"cdn.paldb.cc", "skinrender.dev"}
+
+
+class GalleryThumbnailLoader(QObject):
+    """Fetch only approved public thumbnail hosts, off the GUI thread."""
+
+    imageReady = Signal(str, object)
+    progress = Signal(int, int)
+    finished = Signal()
+
+    def __init__(self, jobs, cache_dir: Path, parent=None):
+        super().__init__(parent)
+        self.jobs = dict(jobs)
+        self.cache_dir = cache_dir
+
+    def _fetch_one(self, item):
+        key, url = item
+        parsed = urlparse(url)
+        if parsed.scheme != "https" or parsed.hostname not in ALLOWED_GALLERY_HOSTS:
+            return key, b""
+        safe_key = "".join(ch if ch.isalnum() else "_" for ch in key)
+        cache_file = self.cache_dir / f"{safe_key}.thumbnail"
+        try:
+            if cache_file.is_file() and cache_file.stat().st_size <= 2_000_000:
+                payload = cache_file.read_bytes()
+            else:
+                request = urllib.request.Request(
+                    url,
+                    headers={"User-Agent": "TierPOP/0.6.0 (character gallery thumbnail)"},
+                )
+                with urllib.request.urlopen(request, timeout=8) as response:
+                    final_host = urlparse(response.geturl()).hostname
+                    if final_host not in ALLOWED_GALLERY_HOSTS:
+                        return key, b""
+                    payload = response.read(2_000_001)
+                if not payload or len(payload) > 2_000_000:
+                    return key, b""
+                self.cache_dir.mkdir(parents=True, exist_ok=True)
+                cache_file.write_bytes(payload)
+            image = QImage.fromData(payload)
+            if image.isNull():
+                return key, b""
+            return key, payload
+        except Exception:
+            return key, b""
+
+    @Slot()
+    def run(self):
+        total = len(self.jobs)
+        done = 0
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            futures = [pool.submit(self._fetch_one, item) for item in self.jobs.items()]
+            for future in as_completed(futures):
+                try:
+                    key, payload = future.result()
+                except Exception:
+                    key, payload = "", b""
+                if key and payload:
+                    self.imageReady.emit(key, payload)
+                done += 1
+                self.progress.emit(done, total)
+        self.finished.emit()
+
 
 REDESIGN_QSS = r"""
 QMainWindow { background: #0d1018; }
