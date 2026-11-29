@@ -39,7 +39,7 @@ TierPOP is a free desktop ranking app. Drag characters around, build tiers, and 
 The editor, projects, and ranking tools work offline. Opening the character collections can download thumbnail art from two public fan resources:
 
 - Palworld icons: [PalDB.gg](https://paldb.gg), an unofficial fan database with 288 Pal entries.
-- Minecraft mob previews for 12 vanilla mobs: [Skin Render](https://skinrender.dev), an independent fan renderer.
+- Minecraft mob previews: [mc-api](https://mc-api.bisai.dev), a free public API with cached renders for vanilla mobs.
 
 TierPOP loads these thumbnails in the background and caches them locally. No account or API key is required. The artwork sites are third-party services and are not affiliated with Pocketpair, Mojang, or Microsoft. You can still rank your own images offline.
 
