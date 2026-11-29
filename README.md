@@ -2,21 +2,28 @@
 
 **Make a tier list. Defend your questionable opinions.**
 
-TierPOP is a free desktop app for ranking images and text. Drag things around, make tiers, export your masterpiece. Very scientific.
+TierPOP is a free desktop ranking app. Drag characters around, build tiers, and export your masterpiece. Very scientific.
 
 [![Build](https://github.com/ThunderZyro/TierPOP/actions/workflows/build-windows.yml/badge.svg?branch=main)](https://github.com/ThunderZyro/TierPOP/actions/workflows/build-windows.yml)
-[**⬇ Download the latest version**](https://github.com/ThunderZyro/TierPOP/releases/latest)
+[**⬇ Download TierPOP**](https://github.com/ThunderZyro/TierPOP/releases/latest)
 
-## What it does
+## Pick your POP
 
-- **Drag and drop** images into your own ranking tiers.
-- **Add stuff** from your computer, the built-in image library, or as text.
-- **Make it yours** with custom colors, fonts, borders, and layouts.
-- **Save your work** as projects or reusable templates.
-- **Undo mistakes**. We all have those.
-- **Export a PNG** and show everyone how wrong they are.
+- **Minecraft Characters POP** — browse mobs and characters, then build a tier list.
+- **Palworld Pals POP** — browse Palworld Pals with character art.
+- **Game Characters POP** — a starter collection of familiar game characters.
+- **Make your own POP** — import pictures and text, and create your own tiers.
 
-## Get it
+## Inside the app
+
+- **Home page** with big, obvious collection buttons.
+- **Editor** with drag-and-drop, multi-select, undo/redo, projects, templates, and PNG export.
+- **Animated ranking** — tiles animate into their new spots after a drop.
+- **Zoom** — use the size slider or hold Ctrl and scroll your mouse wheel.
+- **Design Studio** — a real in-app page for themes, colors, fonts, image fitting, corners, and borders.
+- **Quick Guide** — built-in instructions for the whole app.
+
+## Downloads
 
 | Your computer | Download |
 |---|---|
@@ -25,24 +32,23 @@ TierPOP is a free desktop app for ranking images and text. Drag things around, m
 | macOS · Apple Silicon | [TierPOP for Apple Silicon](https://github.com/ThunderZyro/TierPOP/releases/latest/download/TierPOP-macOS-AppleSilicon.zip) |
 | macOS · Intel | [TierPOP for Intel](https://github.com/ThunderZyro/TierPOP/releases/latest/download/TierPOP-macOS-Intel.zip) |
 
-### Start it
+**Start it:** Windows — double-click the EXE. Linux — extract, then run `chmod +x TierPOP && ./TierPOP`. macOS — move `TierPOP.app` to Applications; on first launch, Control-click and choose Open because the app is not notarized.
 
-- **Windows:** Download the EXE and double-click it.
-- **Linux:** Extract the archive, open a terminal in the folder, then run `chmod +x TierPOP && ./TierPOP`.
-- **macOS:** Open the ZIP and move `TierPOP.app` to Applications. The app is not notarized; on first launch, Control-click it, choose **Open**, and confirm.
+## Artwork and internet use
 
-## The boring-but-useful bits
+The editor, projects, and ranking tools work offline. Opening the character collections can download thumbnail art from two public fan resources:
 
-- Your projects stay on your computer. The editor works offline.
-- An internet connection is only needed for downloads, image search links, and update checks.
-- TierPOP is an independent project. It is **not affiliated with TierMaker** and does not use its code or branding.
+- Palworld icons: [PalDB.gg](https://paldb.gg), an unofficial Palworld fan database.
+- Minecraft mob previews: [Skin Render](https://skinrender.dev), an independent fan renderer.
+
+TierPOP loads these thumbnails in the background and caches them locally. No account or API key is required. The artwork sites are third-party services and are not affiliated with Pocketpair, Mojang, or Microsoft. You can still rank your own images offline.
+
+## Other details
+
+- Projects stay on your computer.
+- TierPOP is an independent project and is **not affiliated with TierMaker**.
 - Licensed under the [Unlicense](LICENSE).
-
-## Building it
-
-GitHub Actions tests and builds TierPOP for Windows, Linux, and both Mac types.
-
-[See build and test runs](https://github.com/ThunderZyro/TierPOP/actions/workflows/build-windows.yml).
+- [Builds and test results](https://github.com/ThunderZyro/TierPOP/actions/workflows/build-windows.yml).
 
 ---
 
