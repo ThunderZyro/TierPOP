@@ -1,7 +1,11 @@
 import os
 import unittest
 
-from tierpop_redesign import (\n    ALLOWED_GALLERY_HOSTS, MINECRAFT_ICON_URLS, PALWORLD_ICON_URLS,\n    PALWORLD_PALS, normalize_scale, _collection_data,\n)\nfrom urllib.parse import urlparse
+from tierpop_redesign import (
+    ALLOWED_GALLERY_HOSTS, MINECRAFT_ICON_URLS, PALWORLD_ICON_URLS,
+    PALWORLD_PALS, normalize_scale, _collection_data,
+)
+from urllib.parse import urlparse
 
 
 class RedesignDataTests(unittest.TestCase):
