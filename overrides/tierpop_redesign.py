@@ -231,6 +231,11 @@ def _page_header(layout, eyebrow, title, subtitle):
     layout.addWidget(_heading(title, subtitle))
 
 
+def _tp_new_board(window):
+    window.new_board()
+    _set_page(window, "board")
+
+
 def _build_home(window):
     page, layout = _make_scroll_page()
     layout.addWidget(_eyebrow("TierPOP / your ranking playground"))
@@ -466,6 +471,7 @@ def _tp_add_collection(window):
     window.new_board()
     if previous and set(window.items) == previous:
         # The user cancelled the unsaved-changes prompt.
+        _set_page(window, "collection")
         return
     window.project_title.setText(f"{universe} Tier List")
     window.add_text_items_from_lines([name for name, _kind in entries])
