@@ -269,7 +269,8 @@ jobs:
         working-directory: source/TierPOP
         run: |
           python -m PyInstaller --noconfirm --clean --onefile --windowed \
-            --name TierPOP --add-data "assets/tierpop.ico:assets" main.py
+            --name TierPOP --add-data "TierPOP-Content.zip:." \
+            --hidden-import PySide6.QtCore --hidden-import PySide6.QtGui --hidden-import PySide6.QtWidgets launcher.py
 
       - name: Package Windows download
         if: matrix.id == 'windows'
