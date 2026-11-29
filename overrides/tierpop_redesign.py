@@ -613,21 +613,11 @@ PALWORLD_ICON_URLS = {
 }
 
 MINECRAFT_ICON_URLS = {
-    "Creeper": "https://skinrender.dev/render/mob/creeper/head?size=128",
-    "Zombie": "https://skinrender.dev/render/mob/zombie/head?size=128",
-    "Skeleton": "https://skinrender.dev/render/mob/skeleton/head?size=128",
-    "Spider": "https://skinrender.dev/render/mob/spider/head?size=128",
-    "Enderman": "https://skinrender.dev/render/mob/enderman/head?size=128",
-    "Slime": "https://skinrender.dev/render/mob/slime/head?size=128",
-    "Pig": "https://skinrender.dev/render/mob/pig/head?size=128",
-    "Cow": "https://skinrender.dev/render/mob/cow/head?size=128",
-    "Sheep": "https://skinrender.dev/render/mob/sheep/head?size=128",
-    "Chicken": "https://skinrender.dev/render/mob/chicken/head?size=128",
-    "Wolf": "https://skinrender.dev/render/mob/wolf/head?size=128",
-    "Villager": "https://skinrender.dev/render/mob/villager/head?size=128",
+    name: f"https://mc-api.bisai.dev/v1/mobs/{name.lower().replace(' ', '_')}/image.png"
+    for name, _description in MINECRAFT_ENTITIES
 }
 
-ALLOWED_GALLERY_HOSTS = {"cdn.paldb.cc", "skinrender.dev"}
+ALLOWED_GALLERY_HOSTS = {"cdn.paldb.cc", "mc-api.bisai.dev"}
 
 
 class GalleryThumbnailReceiver(QObject):
@@ -1073,8 +1063,8 @@ def _tp_open_collection(window, key):
         )
     elif key == "minecraft":
         window._tp_collection_credit.setText(
-            'Mob previews: <a href="https://skinrender.dev">Skin Render</a> · '
-            'Independent fan renderer, not affiliated with Mojang or Microsoft.'
+            'Vanilla mob renders: <a href="https://mc-api.bisai.dev">mc-api</a> · '
+            'Free, cached 3D mob images; not an official Mojang or Microsoft service.'
         )
     else:
         window._tp_collection_credit.setText("Artwork links open Google Images in your browser.")
