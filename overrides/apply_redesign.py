@@ -70,9 +70,10 @@ def main() -> None:
     changelog_text = changelog_file.read_text(encoding="utf-8")
     if "v0.8.0" not in changelog_text:
         changelog_file.write_text(
-            "## 0.7.1 - Visible updater controls\n\n"
-            "- Exposed manual Check for updates actions on Home and in the sidebar.\n"
-            "- Kept scheduled checks and SHA-256-verified GitHub release downloads enabled.\n"
+            "## 0.8.0 - Desktop UI rebuild and reliability fixes\n\n"
+            "- Rebuilt Home, POP Library and collection browsing around a more compact desktop layout.\n"
+            "- Added consistent Light and Dark styling and prevented duplicate global stylesheets.\n"
+            "- Fixed the tile-drag import and ignored stale gallery results after searches change.\n"
             "\n"
             + changelog_text,
             encoding="utf-8",
