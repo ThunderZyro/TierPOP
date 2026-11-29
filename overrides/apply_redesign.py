@@ -45,7 +45,7 @@ def main() -> None:
 - In-app navigation for Home, Editor, Design Studio, POP Library, and the Quick Guide
 - Character collections with search, Add to board, and Find artwork actions
 - All 288 Palworld Pals plus Minecraft mob thumbnails, loaded on demand in the background and cached locally
-- Artwork sources are credited in the app: PalDB.gg and Skin Render; only the cards on screen are fetched
+- Artwork sources are credited in the app: PalDB.gg and mc-api; only cards on screen are fetched
 - Embedded Design Studio; no separate modal window
 
 ### Better ranking tools
