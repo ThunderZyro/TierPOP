@@ -10,7 +10,7 @@ TierPOP is a free desktop ranking app. Drag characters around, build tiers, and 
 ## Pick your POP
 
 - **Minecraft Characters POP** — browse mobs and characters, then build a tier list.
-- **Palworld Pals POP** — browse Palworld Pals with character art.
+- **Palworld Pals POP** — browse all 288 Pals with artwork loaded as you scroll.
 - **Game Characters POP** — a starter collection of familiar game characters.
 - **Make your own POP** — import pictures and text, and create your own tiers.
 
@@ -38,8 +38,8 @@ TierPOP is a free desktop ranking app. Drag characters around, build tiers, and 
 
 The editor, projects, and ranking tools work offline. Opening the character collections can download thumbnail art from two public fan resources:
 
-- Palworld icons: [PalDB.gg](https://paldb.gg), an unofficial Palworld fan database.
-- Minecraft mob previews: [Skin Render](https://skinrender.dev), an independent fan renderer.
+- Palworld icons: [PalDB.gg](https://paldb.gg), an unofficial fan database with 288 Pal entries.
+- Minecraft mob previews for 12 vanilla mobs: [Skin Render](https://skinrender.dev), an independent fan renderer.
 
 TierPOP loads these thumbnails in the background and caches them locally. No account or API key is required. The artwork sites are third-party services and are not affiliated with Pocketpair, Mojang, or Microsoft. You can still rank your own images offline.
 
