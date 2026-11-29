@@ -318,8 +318,7 @@ def _build_sidebar(window):
         layout.addWidget(button)
         window._tp_nav_buttons[key] = button
     layout.addStretch(1)
-    badge = QLabel("MADE FOR VERY
-IMPORTANT RANKINGS")
+    badge = QLabel("MADE FOR VERY IMPORTANT RANKINGS")
     badge.setObjectName("tpLogoSub")
     badge.setWordWrap(True)
     layout.addWidget(badge)
