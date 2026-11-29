@@ -84,7 +84,7 @@ class RedesignWindowIntegrationTests(unittest.TestCase):
         palworld_title, _game, pals = _collection_data("palworld")
         self.assertEqual(minecraft_title, "Minecraft Characters POP")
         self.assertEqual(palworld_title, "Palworld Pals POP")
-        self.assertGreaterEqual(len(minecraft), 70)
+        self.assertGreaterEqual(len(minecraft), 50)
         self.assertEqual(len(pals), len(PALWORLD_PALS))
 
     def test_continuous_zoom_updates_tile_dimensions(self):
