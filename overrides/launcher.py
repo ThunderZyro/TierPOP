@@ -20,7 +20,7 @@ REQUIRED_FILES = {
     "tierpop_core.py",
     "tierpop_features.py",
     "tierpop_redesign.py",
-    "updater_content.py",
+    "updater.py",
 }
 MAX_SEED_BYTES = 32 * 1024 * 1024
 
