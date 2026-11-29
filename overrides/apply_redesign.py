@@ -51,6 +51,7 @@ def main() -> None:
 - Seven new palettes: Dracula, Catppuccin Mocha, Nord, Cyberpunk, Ocean, Forest, and Rose Pine
 - Gallery downloads now validate image bytes before caching, retry failed requests, and show visible unavailable-image states
 - Retry control for failed gallery previews; unsupported Minecraft fan characters remain available through Find art
+- Visible updater actions on Home and in the sidebar, plus scheduled checks every ten days
 
 ### Better ranking tools
 - Animated drag previews and drop transitions
@@ -78,7 +79,7 @@ def main() -> None:
         )
 
     print("Applied TierPOP v0.7.0 UI overlay.")
-    print("Added: Emoji Studio, 7 themes, gallery validation/retry, plus the existing in-app redesign.")
+    print("Added: Emoji Studio, 7 themes, gallery validation/retry, visible updater controls, plus the in-app redesign.")
 
 
 if __name__ == "__main__":
