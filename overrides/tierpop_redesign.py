@@ -1257,24 +1257,6 @@ def _build_home(window):
     top.addWidget(_make_button("＋  New board", lambda: _tp_new_board(window), True))
     layout.addLayout(top)
 
-    quick = QFrame()
-    quick.setObjectName("tpQuickStart")
-    quick_layout = QHBoxLayout(quick)
-    quick_layout.setContentsMargins(18, 15, 18, 15)
-    quick_layout.setSpacing(16)
-    copy = QVBoxLayout()
-    copy.setSpacing(3)
-    lead = QLabel("Start with a blank board")
-    lead.setObjectName("tpCardTitle")
-    note = QLabel("Build your own tiers and add images or text when you're ready.")
-    note.setObjectName("tpCardText")
-    note.setWordWrap(True)
-    copy.addWidget(lead)
-    copy.addWidget(note)
-    quick_layout.addLayout(copy, 1)
-    quick_layout.addWidget(_make_button("Create blank board", lambda: _tp_new_board(window), True))
-    layout.addWidget(quick)
-
     layout.addWidget(_section_title("Starter collections", "Open a pack and add the items you want to rank."))
     layout.addWidget(_collection_row(
         window, "minecraft", "Minecraft", "Mobs, bosses and familiar characters.", "50+ items", "MC"
