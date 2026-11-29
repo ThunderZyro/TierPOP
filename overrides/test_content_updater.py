@@ -3,7 +3,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from updater_content import CONTENT_ASSET_NAME, UpdateError, extract_content_archive, find_content_asset
+from updater import CONTENT_ASSET_NAME, UpdateError, extract_content_archive, find_content_asset
 
 
 class ContentAssetTests(unittest.TestCase):
@@ -32,7 +32,7 @@ class ContentExtractionTests(unittest.TestCase):
             "tierpop_core.py": "CORE = True",
             "tierpop_features.py": "FEATURES = True",
             "tierpop_redesign.py": "REDESIGN = True",
-            "updater_content.py": "UPDATER = True",
+            "updater.py": "UPDATER = True",
             "assets/tierpop.ico": "icon",
         }
         with tempfile.TemporaryDirectory() as temp:
@@ -48,7 +48,7 @@ class ContentExtractionTests(unittest.TestCase):
     def test_path_traversal_is_rejected(self):
         files = {
             "main.py": "x", "tierpop_core.py": "x", "tierpop_features.py": "x",
-            "tierpop_redesign.py": "x", "updater_content.py": "x", "../outside.py": "bad",
+            "tierpop_redesign.py": "x", "updater.py": "x", "../outside.py": "bad",
         }
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -65,7 +65,7 @@ class ContentExtractionTests(unittest.TestCase):
                 ("missing.zip", {"main.py": "x"}),
                 ("exe.zip", {
                     "main.py": "x", "tierpop_core.py": "x", "tierpop_features.py": "x",
-                    "tierpop_redesign.py": "x", "updater_content.py": "x", "payload.exe": "bad",
+                    "tierpop_redesign.py": "x", "updater.py": "x", "payload.exe": "bad",
                 }),
             )
             for name, files in cases:
