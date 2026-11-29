@@ -71,9 +71,9 @@ def main() -> None:
     if "v0.7.1" not in changelog_text:
         changelog_file.write_text(
             "## 0.7.1 - Visible updater controls\n\n"
-            "- Added a local Emoji Studio with image imports, text-created emoji art, search, and add-to-board actions.\n"
-            "- Added Dracula, Catppuccin Mocha, Nord, Cyberpunk, Ocean, Forest, and Rose Pine themes.\n"
-            "- Validated gallery image payloads before caching, added retries and visible failure states, and reduced concurrent downloads.\n\n"
+            "- Exposed manual Check for updates actions on Home and in the sidebar.\n"
+            "- Kept scheduled checks and SHA-256-verified GitHub release downloads enabled.\n"
+            "\n"
             + changelog_text,
             encoding="utf-8",
         )
