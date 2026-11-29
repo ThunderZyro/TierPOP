@@ -580,7 +580,7 @@ def _tp_render_collection(window, query=""):
     _title, universe, entries = _collection_data(getattr(window, "_tp_collection_key", "minecraft"))
     q = str(query or "").casefold().strip()
     matches = [(name, kind) for name, kind in entries if q in name.casefold() or q in kind.casefold()]
-    window._tp_collection_count.setText(f"{len(matches)} characters · Loading official-ish pixels…")
+    window._tp_collection_count.setText(f"{len(matches)} characters · Loading character artwork…")
     for index, (name, kind) in enumerate(matches):
         card = QFrame()
         card.setObjectName("tpCharacterCard")
@@ -612,6 +612,7 @@ def _tp_render_collection(window, query=""):
         actions.addWidget(_make_button("Find art ↗", lambda checked=False, n=name: _tp_find_art(window, n)))
         card_layout.addLayout(actions)
         grid.addWidget(card, index // 3, index % 3)
+    QTimer.singleShot(0, lambda: _tp_start_thumbnail_loader(window))
 
 
 def _tp_thumbnail_jobs(window):
@@ -668,6 +669,7 @@ def _tp_start_thumbnail_loader(window):
     )
     worker.finished.connect(thread.quit)
     worker.finished.connect(worker.deleteLater)
+    thread.finished.connect(lambda: setattr(window, "_tp_thumbnail_thread", None))
     thread.finished.connect(thread.deleteLater)
     window._tp_thumbnail_thread = thread
     thread.start()
