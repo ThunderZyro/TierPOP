@@ -1190,6 +1190,42 @@ def _make_button(text, callback, primary=False, compact=False):
     return button
 
 
+def _set_page(window, name, animate=True):
+    """Switch the in-app page stack and keep navigation selection in sync."""
+    pages = getattr(window, "_tp_pages", {})
+    stack = getattr(window, "_tp_stack", None)
+    if name not in pages or stack is None:
+        return
+
+    page = pages[name]
+    window._tp_active_page = name
+    stack.setCurrentWidget(page)
+
+    for key, button in getattr(window, "_tp_nav_buttons", {}).items():
+        button.setChecked(key == name)
+
+    if animate:
+        effect = QGraphicsOpacityEffect(page)
+        page.setGraphicsEffect(effect)
+        effect.setOpacity(0.55)
+        animation = QPropertyAnimation(effect, b"opacity", window)
+        animation.setDuration(140)
+        animation.setStartValue(0.55)
+        animation.setEndValue(1.0)
+        animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+
+        def finish():
+            page.setGraphicsEffect(None)
+            animation.deleteLater()
+
+        animation.finished.connect(finish)
+        animation.start()
+        window._tp_page_animation = animation
+
+    if name == "board" and hasattr(window, "search_box"):
+        window.search_box.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+
+
 def _add_shadow(widget, blur=28, y=8):
     # Kept for compatibility with older helper calls; the current UI uses
     # borders and spacing instead of decorative drop shadows.
