@@ -27,7 +27,8 @@ class RedesignDataTests(unittest.TestCase):
 
     def test_palworld_art_map_covers_every_starter_pal(self):
         names = {name for name, _description in PALWORLD_PALS}
-        self.assertEqual(names, set(PALWORLD_ICON_URLS))\n        self.assertEqual(len(PALWORLD_ICON_URLS), 288)
+        self.assertEqual(names, set(PALWORLD_ICON_URLS))
+        self.assertEqual(len(PALWORLD_ICON_URLS), 288)
         for url in PALWORLD_ICON_URLS.values():
             parsed = urlparse(url)
             self.assertEqual(parsed.scheme, "https")
@@ -85,7 +86,8 @@ class RedesignWindowIntegrationTests(unittest.TestCase):
         self.assertEqual(minecraft_title, "Minecraft Characters POP")
         self.assertEqual(palworld_title, "Palworld Pals POP")
         self.assertGreaterEqual(len(minecraft), 50)
-        self.assertEqual(len(pals), 288)\n        self.assertEqual(len(PALWORLD_PALS), 288)
+        self.assertEqual(len(pals), 288)
+        self.assertEqual(len(PALWORLD_PALS), 288)
 
     def test_continuous_zoom_updates_tile_dimensions(self):
         original = (self.window.tile_width, self.window.tile_height)
