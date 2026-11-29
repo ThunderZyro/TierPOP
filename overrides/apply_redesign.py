@@ -63,9 +63,9 @@ def main() -> None:
     changelog_text = changelog_file.read_text(encoding="utf-8")
     if "v0.6.0" not in changelog_text:
         changelog_file.write_text(
-            "## v0.6.0 - In-app redesign\\n\\n"
-            "- Rebuilt the app around a home screen, in-app pages, character collections, and a built-in guide.\\n"
-            "- Added animated drag-and-drop, continuous tile zoom, and an embedded Design Studio.\\n\\n"
+            "## 0.6.0 - In-app redesign\n\n"
+            "- Rebuilt the app around a home screen, in-app pages, character collections, and a built-in guide.\n"
+            "- Added animated drag-and-drop, continuous tile zoom, and an embedded Design Studio.\n\n"
             + changelog_text,
             encoding="utf-8",
         )
