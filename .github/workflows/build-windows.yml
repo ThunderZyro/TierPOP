@@ -89,7 +89,7 @@ jobs:
 
           files = [
               "main.py", "tierpop_core.py", "tierpop_features.py",
-              "tierpop_redesign.py", "updater_content.py", "assets/tierpop.ico",
+              "tierpop_redesign.py", "updater.py", "assets/tierpop.ico",
           ]
           with ZipFile("TierPOP-Content.zip", "w", compression=ZIP_DEFLATED, compresslevel=9) as bundle:
               for name in files:
@@ -162,7 +162,7 @@ jobs:
                   if isinstance(node, ast.Import):
                       for alias in node.names:
                           module = alias.name
-                          if path.name in {"updater.py", "updater_content.py", "tierpop_redesign.py"} and module == "urllib.request":
+                          if path.name in {"updater.py", "tierpop_redesign.py"} and module == "urllib.request":
                               continue
                           if module in blocked or any(module.startswith(item + ".") for item in blocked):
                               findings.append(f"{path}:{node.lineno}: import {module}")
