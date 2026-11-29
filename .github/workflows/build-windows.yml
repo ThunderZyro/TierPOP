@@ -74,7 +74,7 @@ jobs:
           print(f"Verified source archive: {len(archive)} bytes, SHA-256 {actual}")
           PY
 
-      - name: Apply TierPOP v0.7.1 updater fix
+      - name: Apply TierPOP v0.8.0 desktop UI rebuild
         shell: bash
         run: |
           python overrides/apply_redesign.py
@@ -337,12 +337,12 @@ jobs:
           TARGET_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          tag="v0.7.1-desktop.1"
+          tag="v0.8.0-desktop.1"
           if gh release view "$tag" --repo "$REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$tag" release-assets/* --repo "$REPOSITORY" --clobber
           else
             gh release create "$tag" release-assets/* --repo "$REPOSITORY" \
               --target "$TARGET_SHA" \
-              --title "TierPOP v0.7.1 - Visible updater controls" \
-              --notes "TierPOP v0.7.1 standalone desktop downloads for Windows x64, Linux x86_64, macOS Apple Silicon and macOS Intel. Includes the full v0.7.0 feature set plus visible Check for updates actions on Home and in the sidebar. The app keeps scheduled update checks and SHA-256-verified downloads from the official TierPOP GitHub Releases. The macOS app is not notarized; on first launch, Control-click the app and choose Open if Gatekeeper blocks it."
+              --title "TierPOP v0.8.0 - Desktop UI rebuild" \
+              --notes "TierPOP v0.8.0 standalone desktop downloads for Windows x64, Linux x86_64, macOS Apple Silicon and macOS Intel. Rebuilds the Home, POP Library and collection pages with a more restrained desktop interface; fixes Light mode consistency, duplicate stylesheet growth, tile dragging and stale gallery updates. Keeps the existing project format, ranking editor, Emoji Studio and visible updater controls. Downloads are verified and published from the official TierPOP GitHub Releases. The macOS app is not notarized; on first launch, Control-click the app and choose Open if Gatekeeper blocks it."
           fi
