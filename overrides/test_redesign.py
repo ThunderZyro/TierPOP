@@ -4,7 +4,7 @@ import unittest
 from tierpop_redesign import (
     ALLOWED_GALLERY_HOSTS, MINECRAFT_ICON_URLS, PALWORLD_ICON_URLS,
     PALWORLD_PALS, DARK_PALETTES, normalize_scale, _collection_data,
-    _tp_valid_image_payload, GalleryThumbnailReceiver, QDrag,
+    _tp_valid_image_payload, GalleryThumbnailReceiver, GalleryThumbnailLoader, QDrag,
 )
 from urllib.parse import urlparse
 
@@ -83,6 +83,19 @@ class RedesignWindowIntegrationTests(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
+        # The gallery runs in a child QThread. Stop it before Qt destroys the
+        # window and its child objects, even when a test leaves a fetch active.
+        cls.window._tp_closing_after_gallery = True
+        worker = getattr(cls.window, "_tp_thumbnail_worker", None)
+        thread = getattr(cls.window, "_tp_thumbnail_thread", None)
+        if worker is not None:
+            worker.cancel()
+        if thread is not None and thread.isRunning():
+            thread.requestInterruption()
+            thread.quit()
+            if not thread.wait(8000):
+                raise RuntimeError("Gallery thumbnail thread did not stop during test cleanup")
+        cls.app.processEvents()
         cls.window.close()
         cls.app.processEvents()
 
@@ -151,6 +164,14 @@ class RedesignWindowIntegrationTests(unittest.TestCase):
         dark = self.app.styleSheet()
         self.assertIn("#17191d", dark)
         self.assertEqual(dark.count("QFrame#tpSidebar {"), 1)
+
+
+    def test_gallery_loader_supports_cooperative_cancellation(self):
+        from pathlib import Path
+        loader = GalleryThumbnailLoader({}, Path.cwd(), generation=9)
+        self.assertFalse(loader.cancel_event.is_set())
+        loader.cancel()
+        self.assertTrue(loader.cancel_event.is_set())
 
     def test_stale_gallery_progress_is_ignored_after_search_changes(self):
         previous_generation = self.window._tp_collection_generation
