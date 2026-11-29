@@ -87,7 +87,7 @@ def _extract_seed_content(seed_archive: Path, destination: Path) -> None:
 def main() -> None:
     root = _application_root()
     content = root / "Content"
-    if not (content / "main.py").is_file():
+    if not all((content / name).is_file() for name in REQUIRED_FILES):
         seed_archive = Path(getattr(sys, "_MEIPASS", root)) / "seed-content.zip"
         if not seed_archive.is_file():
             _show_error("TierPOP could not find its Content folder or built-in recovery copy. Reinstall TierPOP from the official download.")
