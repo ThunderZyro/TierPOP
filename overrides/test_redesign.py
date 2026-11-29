@@ -3,7 +3,8 @@ import unittest
 
 from tierpop_redesign import (
     ALLOWED_GALLERY_HOSTS, MINECRAFT_ICON_URLS, PALWORLD_ICON_URLS,
-    PALWORLD_PALS, normalize_scale, _collection_data,
+    PALWORLD_PALS, DARK_PALETTES, normalize_scale, _collection_data,
+    _tp_valid_image_payload,
 )
 from urllib.parse import urlparse
 
@@ -44,6 +45,26 @@ class RedesignDataTests(unittest.TestCase):
     def test_gallery_hosts_are_narrowly_allowlisted(self):
         self.assertEqual(ALLOWED_GALLERY_HOSTS, {"cdn.paldb.cc", "mc-api.bisai.dev"})
 
+    def test_new_design_presets_are_registered_for_dark_and_light(self):
+        expected = {
+            "Dracula", "Catppuccin Mocha", "Nord", "Cyberpunk",
+            "Ocean", "Forest", "Rose Pine",
+        }
+        self.assertTrue(expected.issubset(DARK_PALETTES))
+        from tierpop_features import LIGHT_PALETTES
+        self.assertTrue(expected.issubset(LIGHT_PALETTES))
+
+    def test_gallery_rejects_non_image_error_pages(self):
+        self.assertFalse(_tp_valid_image_payload(b"<html>Access denied</html>"))
+        self.assertFalse(_tp_valid_image_payload(b""))
+        self.assertFalse(_tp_valid_image_payload(b"not an image"))
+
+    def test_minecraft_thumbnail_map_only_contains_supported_mob_ids(self):
+        self.assertIn("Creeper", MINECRAFT_ICON_URLS)
+        self.assertIn("Ender Dragon", MINECRAFT_ICON_URLS)
+        self.assertNotIn("Steve", MINECRAFT_ICON_URLS)
+        self.assertNotIn("Wither Skeleton Skull", MINECRAFT_ICON_URLS)
+
 
 
 class RedesignWindowIntegrationTests(unittest.TestCase):
@@ -68,8 +89,13 @@ class RedesignWindowIntegrationTests(unittest.TestCase):
     def test_all_primary_pages_are_present(self):
         self.assertEqual(
             set(self.window._tp_pages),
-            {"home", "board", "design", "library", "collection", "guide"},
+            {"home", "board", "design", "library", "collection", "guide", "emojis"},
         )
+
+    def test_emoji_studio_is_registered_in_app_navigation(self):
+        self.assertIn("emojis", self.window._tp_pages)
+        self.assertIn("emojis", self.window._tp_nav_buttons)
+        self.assertIsNotNone(self.window._tp_emoji_grid)
 
     def test_design_and_library_open_inside_the_main_window(self):
         self.window.open_design_studio()
