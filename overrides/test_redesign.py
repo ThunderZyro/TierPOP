@@ -92,6 +92,14 @@ class RedesignWindowIntegrationTests(unittest.TestCase):
             {"home", "board", "design", "library", "collection", "guide", "emojis"},
         )
 
+    def test_manual_updater_is_visible_in_the_redesigned_app(self):
+        self.assertTrue(hasattr(self.window, "update_manager"))
+        self.assertTrue(hasattr(self.window, "_tp_update_button"))
+        self.assertIn("Check for updates", self.window._tp_update_button.text())
+        self.assertTrue(hasattr(self.window, "_tp_home_update_button"))
+        self.assertIn("Check for updates", self.window._tp_home_update_button.text())
+        self.assertFalse(self.window.menuBar().isVisible())
+
     def test_emoji_studio_is_registered_in_app_navigation(self):
         self.assertIn("emojis", self.window._tp_pages)
         self.assertIn("emojis", self.window._tp_nav_buttons)
