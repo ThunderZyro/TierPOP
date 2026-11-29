@@ -801,6 +801,7 @@ def install(namespace):
     old_new_board = window_cls.new_board
     old_load_project = window_cls._load_project_file
     old_set_theme = window_cls.set_theme
+    old_set_tile_size = window_cls.set_tile_size
     old_apply_size = tile_cls.apply_size
     old_mouse_move = tile_cls.mouseMoveEvent
 
@@ -844,6 +845,12 @@ def install(namespace):
         app = QApplication.instance()
         if app:
             app.setStyleSheet(app.styleSheet() + REDESIGN_QSS)
+        return result
+
+    def set_tile_size(self, size, persist=True):
+        result = old_set_tile_size(self, size, persist)
+        if hasattr(self, "tile_scale"):
+            _tp_set_tile_scale(self, self.tile_scale, persist=False)
         return result
 
     def event_filter(self, watched, event):
@@ -934,6 +941,7 @@ def install(namespace):
 
     window_cls._build_ui = build_ui
     window_cls.set_theme = set_theme
+    window_cls.set_tile_size = set_tile_size
     window_cls.eventFilter = event_filter
     window_cls.open_design_studio = open_design
     window_cls.open_image_library = open_library
