@@ -1201,8 +1201,11 @@ def _set_page(window, name, animate=True):
     window._tp_active_page = name
     stack.setCurrentWidget(page)
 
+    # A collection is a child page of POP Library, so keep its parent
+    # navigation item selected instead of leaving the sidebar with no active item.
+    active_nav = "library" if name == "collection" else name
     for key, button in getattr(window, "_tp_nav_buttons", {}).items():
-        button.setChecked(key == name)
+        button.setChecked(key == active_nav)
 
     if animate:
         effect = QGraphicsOpacityEffect(page)
