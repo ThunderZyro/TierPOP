@@ -11,14 +11,19 @@ from copy import deepcopy
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from urllib.parse import urlparse
+import hashlib
 import json
+import re
+import shutil
+import time
+import urllib.error
 import urllib.request
 
-from PySide6.QtCore import Qt, QEvent, QPropertyAnimation, QEasingCurve, QTimer, QUrl, QRect, QPoint, QMimeData, QObject, QThread, Signal, Slot, QStandardPaths
-from PySide6.QtGui import QColor, QDesktopServices, QImage, QPixmap
+from PySide6.QtCore import Qt, QEvent, QPropertyAnimation, QEasingCurve, QTimer, QUrl, QRect, QPoint, QMimeData, QObject, QThread, Signal, Slot, QStandardPaths, QSize
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QImage, QImageReader, QPainter, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QFrame, QGraphicsDropShadowEffect,
-    QGraphicsOpacityEffect, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
+    QApplication, QComboBox, QFileDialog, QFrame, QGraphicsDropShadowEffect,
+    QGraphicsOpacityEffect, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
     QMessageBox, QPushButton, QScrollArea, QSlider, QSpinBox, QStackedWidget,
     QVBoxLayout, QWidget, QSizePolicy,
 )
@@ -617,7 +622,278 @@ MINECRAFT_ICON_URLS = {
     for name, _description in MINECRAFT_ENTITIES
 }
 
+
+_VALID_MINECRAFT_MOBS = {
+    "Creeper", "Enderman", "Ender Dragon", "Wither", "Warden",
+    "Wither Skeleton", "Skeleton", "Zombie", "Drowned", "Husk", "Stray",
+    "Bogged", "Phantom", "Blaze", "Ghast", "Magma Cube", "Slime", "Witch",
+    "Evoker", "Pillager", "Vindicator", "Ravager", "Guardian", "Elder Guardian",
+    "Shulker", "Silverfish", "Endermite", "Piglin", "Piglin Brute", "Hoglin",
+    "Zoglin", "Villager", "Iron Golem", "Snow Golem", "Axolotl", "Allay",
+    "Sniffer", "Skeleton Horse", "Zombie Villager",
+}
+MINECRAFT_ICON_URLS = {
+    name: url for name, url in MINECRAFT_ICON_URLS.items()
+    if name in _VALID_MINECRAFT_MOBS
+}
+
 ALLOWED_GALLERY_HOSTS = {"cdn.paldb.cc", "mc-api.bisai.dev"}
+
+
+# Extra palettes are added to the existing theme dictionaries so existing
+# projects, theme switching, and Design Studio all use the same saved format.
+_EXTRA_THEMES = {
+    "Dracula": (
+        {"background":"#282A36","surface":"#343746","button":"#44475A","row":"#343746","tile":"#303341","border":"#555A70","text":"#F8F8F2","muted":"#B8B9C8","accent":"#BD93F9","tier_text":"#191A21"},
+        {"background":"#F3F1F8","surface":"#FFFFFF","button":"#E8E2F2","row":"#FFFFFF","tile":"#FBFAFD","border":"#D9D2E7","text":"#282433","muted":"#746D82","accent":"#7650B8","tier_text":"#191A21"},
+    ),
+    "Catppuccin Mocha": (
+        {"background":"#1E1E2E","surface":"#29293D","button":"#393953","row":"#29293D","tile":"#242438","border":"#484866","text":"#CDD6F4","muted":"#A6ADC8","accent":"#CBA6F7","tier_text":"#181825"},
+        {"background":"#EFF1F7","surface":"#FFFFFF","button":"#E2E5F0","row":"#FFFFFF","tile":"#F7F8FC","border":"#D3D8E8","text":"#35384B","muted":"#747A91","accent":"#8065B8","tier_text":"#181825"},
+    ),
+    "Nord": (
+        {"background":"#2E3440","surface":"#3B4252","button":"#434C5E","row":"#3B4252","tile":"#343D4A","border":"#596579","text":"#ECEFF4","muted":"#B5C0D0","accent":"#88C0D0","tier_text":"#242A33"},
+        {"background":"#ECEFF4","surface":"#FFFFFF","button":"#E1E7EF","row":"#FFFFFF","tile":"#F8FAFC","border":"#CAD3E0","text":"#2E3440","muted":"#687589","accent":"#447D91","tier_text":"#242A33"},
+    ),
+    "Cyberpunk": (
+        {"background":"#100C1D","surface":"#1C1530","button":"#2A1D43","row":"#211735","tile":"#181128","border":"#51346F","text":"#F7F0FF","muted":"#B7A7CE","accent":"#FF4FD8","tier_text":"#130D20"},
+        {"background":"#F7EFFB","surface":"#FFFFFF","button":"#F0DDF2","row":"#FFFFFF","tile":"#FCF7FF","border":"#E4C9E9","text":"#291B35","muted":"#806B8B","accent":"#B52A9B","tier_text":"#130D20"},
+    ),
+    "Ocean": (
+        {"background":"#0C1824","surface":"#132638","button":"#1B354B","row":"#153044","tile":"#10283A","border":"#28516A","text":"#E5F4FF","muted":"#9CB9CB","accent":"#39BFE7","tier_text":"#081923"},
+        {"background":"#EDF7FB","surface":"#FFFFFF","button":"#DFEEF5","row":"#FFFFFF","tile":"#F7FBFD","border":"#C9E0EA","text":"#183242","muted":"#617E8D","accent":"#1686A8","tier_text":"#081923"},
+    ),
+    "Forest": (
+        {"background":"#111B17","surface":"#1B2A22","button":"#294034","row":"#21352A","tile":"#192A21","border":"#3C5948","text":"#E8F5EB","muted":"#A5BDAA","accent":"#7DDB9A","tier_text":"#102017"},
+        {"background":"#EFF7F0","surface":"#FFFFFF","button":"#E0EEE2","row":"#FFFFFF","tile":"#F7FCF8","border":"#C9DECE","text":"#1E3325","muted":"#667E6C","accent":"#328B50","tier_text":"#102017"},
+    ),
+    "Rose Pine": (
+        {"background":"#191724","surface":"#26233A","button":"#393552","row":"#2A273F","tile":"#211F32","border":"#4A4667","text":"#E0DEF4","muted":"#B2AEC7","accent":"#EBBCBA","tier_text":"#191724"},
+        {"background":"#F5F0F2","surface":"#FFFFFF","button":"#EDE3E8","row":"#FFFFFF","tile":"#FCF8FA","border":"#E1D4DC","text":"#403744","muted":"#827482","accent":"#B56F79","tier_text":"#191724"},
+    ),
+}
+for _theme_name, (_dark_palette, _light_palette) in _EXTRA_THEMES.items():
+    DARK_PALETTES.setdefault(_theme_name, dict(_dark_palette))
+    LIGHT_PALETTES.setdefault(_theme_name, dict(_light_palette))
+
+SUPPORTED_EMOJI_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
+MAX_EMOJI_BYTES = 12 * 1024 * 1024
+MAX_GALLERY_BYTES = 2_000_000
+
+
+def _tp_valid_image_payload(payload):
+    """Reject HTML/challenge/error responses before they poison the thumbnail cache."""
+    if not payload or len(payload) > MAX_GALLERY_BYTES:
+        return False
+    signature_ok = (
+        payload.startswith(b"\x89PNG\r\n\x1a\n")
+        or payload.startswith((b"GIF87a", b"GIF89a"))
+        or payload.startswith(b"\xff\xd8\xff")
+        or payload.startswith(b"BM")
+        or (payload.startswith(b"RIFF") and payload[8:12] == b"WEBP")
+    )
+    if not signature_ok:
+        return False
+    image = QImage.fromData(payload)
+    return not image.isNull() and image.width() > 0 and image.height() > 0
+
+
+def _tp_emoji_folder(window):
+    base = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation)
+    root = Path(base) if base else Path.home() / ".tierpop"
+    folder = root / "custom_emojis"
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+def _tp_safe_emoji_name(value):
+    stem = re.sub(r"[^A-Za-z0-9_-]+", "_", Path(str(value)).stem).strip("_-")
+    return (stem[:48] or "custom_emoji")
+
+
+def _tp_unique_emoji_path(folder, name, suffix):
+    base = _tp_safe_emoji_name(name)
+    candidate = folder / f"{base}{suffix.lower()}"
+    number = 2
+    while candidate.exists():
+        candidate = folder / f"{base}_{number}{suffix.lower()}"
+        number += 1
+    return candidate
+
+
+def _tp_refresh_emojis(window):
+    grid = getattr(window, "_tp_emoji_grid", None)
+    if grid is None:
+        return
+    while grid.count():
+        item = grid.takeAt(0)
+        widget = item.widget()
+        if widget:
+            widget.deleteLater()
+    folder = _tp_emoji_folder(window)
+    query = str(window._tp_emoji_search.text() if hasattr(window, "_tp_emoji_search") else "").casefold().strip()
+    files = [p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in SUPPORTED_EMOJI_SUFFIXES]
+    files.sort(key=lambda p: p.name.casefold())
+    matches = [p for p in files if query in p.stem.casefold()]
+    window._tp_emoji_count.setText(f"{len(matches)} custom emoji(s) · Stored on this device")
+    for index, path in enumerate(matches):
+        card = QFrame()
+        card.setObjectName("tpCharacterCard")
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(12, 12, 12, 12)
+        card_layout.setSpacing(8)
+        preview = QLabel()
+        preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        preview.setFixedSize(112, 112)
+        preview.setStyleSheet("background:#111827; border:1px solid #3a455d; border-radius:14px;")
+        reader = QImageReader(str(path))
+        reader.setAutoTransform(True)
+        reader.setScaledSize(QSize(104, 104))
+        image = reader.read()
+        if not image.isNull():
+            preview.setPixmap(QPixmap.fromImage(image).scaled(
+                104, 104, Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            ))
+        else:
+            preview.setText("Image error")
+        card_layout.addWidget(preview, 0, Qt.AlignmentFlag.AlignCenter)
+        name = QLabel(path.stem.replace("_", " "))
+        name.setObjectName("tpCharacterName")
+        name.setWordWrap(True)
+        name.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        card_layout.addWidget(name)
+        add = _make_button("＋ Add to board", lambda checked=False, p=path: _tp_add_emoji_to_board(window, p), True)
+        card_layout.addWidget(add)
+        remove = _make_button("Remove from shelf", lambda checked=False, p=path: _tp_remove_emoji(window, p))
+        card_layout.addWidget(remove)
+        grid.addWidget(card, index // 4, index % 4)
+
+
+def _tp_import_emojis(window):
+    paths, _ = QFileDialog.getOpenFileNames(
+        window, "Import custom emoji images", str(Path.home()),
+        "Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif)",
+    )
+    if not paths:
+        return
+    folder = _tp_emoji_folder(window)
+    imported = 0
+    errors = []
+    for source_text in paths:
+        source = Path(source_text)
+        try:
+            if source.suffix.lower() not in SUPPORTED_EMOJI_SUFFIXES:
+                raise ValueError("Unsupported image format")
+            if not source.is_file() or source.stat().st_size > MAX_EMOJI_BYTES:
+                raise ValueError("File is missing or larger than 12 MB")
+            reader = QImageReader(str(source))
+            reader.setAutoTransform(True)
+            reader.setScaledSize(QSize(32, 32))
+            image = reader.read()
+            if image.isNull():
+                raise ValueError("The image could not be decoded")
+            destination = _tp_unique_emoji_path(folder, source.stem, source.suffix)
+            shutil.copy2(source, destination)
+            imported += 1
+        except (OSError, ValueError) as exc:
+            errors.append(f"{source.name}: {exc}")
+    _tp_refresh_emojis(window)
+    if imported:
+        window.statusBar().showMessage(f"Imported {imported} custom emoji image(s).", 4500)
+    if errors:
+        QMessageBox.warning(window, "Some emojis were skipped", "\n".join(errors[:8]))
+
+
+def _tp_create_emoji(window):
+    name, ok = QInputDialog.getText(window, "Create a custom emoji", "Emoji name:")
+    if not ok or not name.strip():
+        return
+    glyph, ok = QInputDialog.getText(window, "Create a custom emoji", "Emoji or short text to draw (for example 🔥, ✨ or GG):")
+    if not ok or not glyph.strip():
+        return
+    glyph = glyph.strip()
+    if len(glyph) > 12:
+        QMessageBox.information(window, "Text too long", "Use twelve characters or fewer.")
+        return
+    folder = _tp_emoji_folder(window)
+    destination = _tp_unique_emoji_path(folder, name, ".png")
+    canvas = QPixmap(256, 256)
+    canvas.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(canvas)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+    font = QFont("Segoe UI Emoji")
+    font.setPixelSize(150 if len(glyph) <= 2 else 82)
+    font.setBold(True)
+    painter.setFont(font)
+    painter.setPen(QColor("#FFFFFF"))
+    painter.drawText(canvas.rect(), Qt.AlignmentFlag.AlignCenter, glyph)
+    painter.end()
+    if not canvas.save(str(destination), "PNG"):
+        QMessageBox.warning(window, "Could not create emoji", "TierPOP could not save the emoji image.")
+        return
+    _tp_refresh_emojis(window)
+    window.statusBar().showMessage(f"Created custom emoji: {destination.stem}", 4500)
+
+
+def _tp_add_emoji_to_board(window, path):
+    before = set(window.items)
+    window.add_image_paths([str(path)], "unranked")
+    created = [item_id for item_id in window.items if item_id not in before]
+    if created:
+        _set_page(window, "board")
+        window.statusBar().showMessage(f"Added {path.stem} to Unranked.", 3500)
+
+
+def _tp_remove_emoji(window, path):
+    answer = QMessageBox.question(
+        window, "Remove custom emoji",
+        f"Remove '{path.name}' from your custom emoji shelf? Existing board items are not affected.",
+        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        QMessageBox.StandardButton.No,
+    )
+    if answer != QMessageBox.StandardButton.Yes:
+        return
+    try:
+        path.unlink(missing_ok=True)
+    except OSError as exc:
+        QMessageBox.warning(window, "Could not remove emoji", str(exc))
+    _tp_refresh_emojis(window)
+
+
+def _build_emoji_studio(window):
+    page, layout = _make_scroll_page()
+    _page_header(
+        layout, "Personal asset collection", "Emoji Studio",
+        "Build your own emoji shelf. Import PNG, WEBP or GIF images, create emoji art from text, then add them straight to your tier list.",
+    )
+    tools = QHBoxLayout()
+    tools.addWidget(_make_button("＋ Import emoji images", lambda: _tp_import_emojis(window), True))
+    tools.addWidget(_make_button("✦ Create from text", lambda: _tp_create_emoji(window)))
+    tools.addWidget(_make_button("↻ Refresh", lambda: _tp_refresh_emojis(window)))
+    tools.addStretch(1)
+    layout.addLayout(tools)
+    window._tp_emoji_search = QLineEdit()
+    window._tp_emoji_search.setObjectName("tpSearch")
+    window._tp_emoji_search.setPlaceholderText("Search your emojis…")
+    window._tp_emoji_search.textChanged.connect(lambda _value: _tp_refresh_emojis(window))
+    layout.addWidget(window._tp_emoji_search)
+    window._tp_emoji_count = QLabel("Your custom emoji shelf is empty.")
+    window._tp_emoji_count.setObjectName("tpMuted")
+    layout.addWidget(window._tp_emoji_count)
+    host = QWidget()
+    window._tp_emoji_grid = QGridLayout(host)
+    window._tp_emoji_grid.setContentsMargins(0, 0, 0, 0)
+    window._tp_emoji_grid.setHorizontalSpacing(12)
+    window._tp_emoji_grid.setVerticalSpacing(12)
+    layout.addWidget(host)
+    layout.addStretch(1)
+    window._tp_emoji_folder = _tp_emoji_folder(window)
+    _tp_refresh_emojis(window)
+    return page
+
+
 
 
 class GalleryThumbnailReceiver(QObject):
@@ -629,14 +905,24 @@ class GalleryThumbnailReceiver(QObject):
 
     @Slot(str, object)
     def image_ready(self, image_key, payload):
-        _tp_show_thumbnail(self.window, image_key, payload)
+        if payload:
+            _tp_show_thumbnail(self.window, image_key, payload)
+            return
+        label = getattr(self.window, "_tp_thumbnail_labels", {}).get(image_key)
+        if label is not None:
+            label.setPixmap(QPixmap())
+            label.setText("No preview")
+            label.setToolTip("The image source did not return a usable image. Check your connection, then retry.")
+            self.window._tp_thumbnail_failures = getattr(self.window, "_tp_thumbnail_failures", 0) + 1
 
     @Slot(int, int)
     def progress_updated(self, done, total):
         labels = getattr(self.window, "_tp_thumbnail_labels", {})
+        failures = getattr(self.window, "_tp_thumbnail_failures", 0)
+        suffix = f" · {failures} unavailable" if failures else ""
         self.window._tp_collection_count.setText(
-            f"{len(labels)} characters · Loading artwork {done}/{total}"
-            if done < total else f"{len(labels)} characters · Artwork loaded"
+            f"{len(labels)} characters · Loading artwork {done}/{total}{suffix}"
+            if done < total else f"{len(labels)} characters · Artwork checked{suffix}"
         )
 
 
@@ -657,44 +943,74 @@ class GalleryThumbnailLoader(QObject):
         parsed = urlparse(url)
         if parsed.scheme != "https" or parsed.hostname not in ALLOWED_GALLERY_HOSTS:
             return key, b""
-        safe_key = "".join(ch if ch.isalnum() else "_" for ch in key)
+        safe_key = hashlib.sha256((key + "|" + url).encode("utf-8")).hexdigest()
         cache_file = self.cache_dir / f"{safe_key}.thumbnail"
         try:
-            if cache_file.is_file() and cache_file.stat().st_size <= 2_000_000:
-                payload = cache_file.read_bytes()
+            if cache_file.is_file():
+                cached = cache_file.read_bytes()
+                if _tp_valid_image_payload(cached):
+                    return key, cached
+                # Old releases could cache HTML/error bodies as if they were
+                # images. Delete those bad entries and make a fresh request.
+                cache_file.unlink(missing_ok=True)
+
+            headers = {
+                "User-Agent": "TierPOP/0.7.0 (desktop character gallery)",
+                "Accept": "image/avif,image/webp,image/png,image/jpeg,image/*;q=0.9,*/*;q=0.5",
+            }
+            if parsed.hostname == "cdn.paldb.cc":
+                headers["Referer"] = "https://paldb.gg/"
+                headers["Origin"] = "https://paldb.gg"
             else:
-                request = urllib.request.Request(
-                    url,
-                    headers={"User-Agent": "TierPOP/0.6.0 (character gallery thumbnail)"},
-                )
-                with urllib.request.urlopen(request, timeout=8) as response:
-                    final_host = urlparse(response.geturl()).hostname
-                    if final_host not in ALLOWED_GALLERY_HOSTS:
-                        return key, b""
-                    payload = response.read(2_000_001)
-                if not payload or len(payload) > 2_000_000:
-                    return key, b""
-                self.cache_dir.mkdir(parents=True, exist_ok=True)
-                cache_file.write_bytes(payload)
-            image = QImage.fromData(payload)
-            if image.isNull():
+                headers["Referer"] = "https://mc-api.bisai.dev/"
+                headers["Origin"] = "https://mc-api.bisai.dev"
+            request = urllib.request.Request(url, headers=headers)
+
+            payload = b""
+            for attempt in range(2):
+                try:
+                    with urllib.request.urlopen(request, timeout=14) as response:
+                        final_url = urlparse(response.geturl())
+                        if final_url.scheme != "https" or final_url.hostname not in ALLOWED_GALLERY_HOSTS:
+                            return key, b""
+                        payload = response.read(MAX_GALLERY_BYTES + 1)
+                    if _tp_valid_image_payload(payload):
+                        break
+                    payload = b""
+                except (OSError, urllib.error.URLError, urllib.error.HTTPError):
+                    payload = b""
+                if attempt == 0:
+                    time.sleep(0.35)
+
+            if not payload:
                 return key, b""
+
+            # Only validated image bytes are cached; replace atomically.
+            self.cache_dir.mkdir(parents=True, exist_ok=True)
+            temporary = cache_file.with_suffix(".part")
+            temporary.write_bytes(payload)
+            temporary.replace(cache_file)
             return key, payload
         except Exception:
+            try:
+                cache_file.unlink(missing_ok=True)
+            except OSError:
+                pass
             return key, b""
 
     @Slot()
     def run(self):
         total = len(self.jobs)
         done = 0
-        with ThreadPoolExecutor(max_workers=6) as pool:
+        with ThreadPoolExecutor(max_workers=3) as pool:
             futures = [pool.submit(self._fetch_one, item) for item in self.jobs.items()]
             for future in as_completed(futures):
                 try:
                     key, payload = future.result()
                 except Exception:
                     key, payload = "", b""
-                if key and payload:
+                if key:
+                    # Emit failures too; blank cards now get a visible status.
                     self.imageReady.emit(key, payload)
                 done += 1
                 self.progress.emit(done, total)
@@ -870,6 +1186,7 @@ def _build_home(window):
     actions = QHBoxLayout()
     actions.addWidget(_make_button("＋  New blank tier list", lambda: _tp_new_board(window), True))
     actions.addWidget(_make_button("How do I use this?", lambda: _set_page(window, "guide")))
+    actions.addWidget(_make_button("✿ Custom emojis", lambda: _set_page(window, "emojis")))
     actions.addStretch(1)
     layout.addLayout(actions)
     layout.addSpacing(8)
@@ -1032,6 +1349,10 @@ def _build_collection(window):
     window._tp_collection_count = QLabel("")
     window._tp_collection_count.setObjectName("tpMuted")
     layout.addWidget(window._tp_collection_count)
+    window._tp_retry_gallery_button = _make_button(
+        "↻ Retry unavailable images", lambda: _tp_start_thumbnail_loader(window)
+    )
+    layout.addWidget(window._tp_retry_gallery_button)
     window._tp_collection_credit = QLabel("")
     window._tp_collection_credit.setObjectName("tpMuted")
     window._tp_collection_credit.setOpenExternalLinks(True)
@@ -1074,6 +1395,7 @@ def _tp_open_collection(window, key):
 
 
 def _tp_render_collection(window, query=""):
+    window._tp_thumbnail_failures = 0
     grid = window._tp_collection_grid
     while grid.count():
         item = grid.takeAt(0)
@@ -1085,6 +1407,9 @@ def _tp_render_collection(window, query=""):
     q = str(query or "").casefold().strip()
     matches = [(name, kind) for name, kind in entries if q in name.casefold() or q in kind.casefold()]
     window._tp_collection_count.setText(f"{len(matches)} characters · Loading character artwork…")
+    retry_button = getattr(window, "_tp_retry_gallery_button", None)
+    if retry_button is not None:
+        retry_button.setVisible(True)
     for index, (name, kind) in enumerate(matches):
         card = QFrame()
         card.setObjectName("tpCharacterCard")
@@ -1140,6 +1465,8 @@ def _tp_thumbnail_jobs(window):
         image_key = f"{key}:{name}"
         label = window._tp_thumbnail_labels.get(image_key)
         if label is None:
+            continue
+        if label.pixmap() is not None and not label.pixmap().isNull():
             continue
         position = label.mapTo(viewport, QPoint(0, 0))
         if visible.intersects(QRect(position, label.size())):
@@ -1698,3 +2025,25 @@ def install(namespace):
     tile_cls.apply_size = apply_scaled_size
     tile_cls.mouseMoveEvent = animated_mouse_move
     _install_drop_feedback(drop_cls)
+
+    # Register the personal Emoji Studio after the main in-app navigation exists.
+    base_build_ui_with_emoji = window_cls._build_ui
+    def build_ui_with_emoji(self):
+        base_build_ui_with_emoji(self)
+        emoji_page = _build_emoji_studio(self)
+        self._tp_pages["emojis"] = emoji_page
+        self._tp_stack.addWidget(emoji_page)
+        nav = QPushButton("✿   Emoji Studio")
+        nav.setObjectName("tpNav")
+        nav.setCheckable(True)
+        nav.setCursor(Qt.CursorShape.PointingHandCursor)
+        nav.clicked.connect(lambda checked=False: _set_page(self, "emojis"))
+        self._tp_nav_buttons["emojis"] = nav
+        guide = self._tp_nav_buttons.get("guide")
+        nav_layout = guide.parentWidget().layout() if guide is not None else None
+        if nav_layout is not None:
+            nav_layout.insertWidget(nav_layout.indexOf(guide) + 1, nav)
+        else:
+            self._tp_nav_buttons.pop("emojis", None)
+    window_cls._build_ui = build_ui_with_emoji
+
