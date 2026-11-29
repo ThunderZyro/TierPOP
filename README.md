@@ -7,6 +7,10 @@ TierPOP is a free desktop ranking app. Drag characters around, build tiers, and 
 [![Build](https://github.com/ThunderZyro/TierPOP/actions/workflows/build-windows.yml/badge.svg?branch=main)](https://github.com/ThunderZyro/TierPOP/actions/workflows/build-windows.yml)
 [**⬇ Download TierPOP**](https://github.com/ThunderZyro/TierPOP/releases/latest)
 
+## Automatic updates
+
+TierPOP checks GitHub Releases for new versions. When moving from v0.8.0, the existing updater downloads the v0.9.0 launcher as its final full-app update. The new launcher creates a separate `Content` folder on first run. From then on, updates download and verify `TierPOP-Content.zip` only, then replace that folder; the installed `TierPOP.exe` is left untouched. The content update is shared by Windows, Linux, and macOS.
+
 ## Pick your POP
 
 - **Minecraft Characters POP** — browse mobs and characters, then build a tier list.

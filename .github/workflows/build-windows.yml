@@ -74,10 +74,34 @@ jobs:
           print(f"Verified source archive: {len(archive)} bytes, SHA-256 {actual}")
           PY
 
-      - name: Apply TierPOP v0.8.0 desktop UI rebuild
+      - name: Apply TierPOP v0.9.0 content-only updater overlay
         shell: bash
         run: |
           python overrides/apply_redesign.py
+
+      - name: Build shared content update and launcher seed
+        shell: bash
+        working-directory: source/TierPOP
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZIP_DEFLATED, ZipFile
+
+          files = [
+              "main.py", "tierpop_core.py", "tierpop_features.py",
+              "tierpop_redesign.py", "updater.py", "assets/tierpop.ico",
+          ]
+          with ZipFile("TierPOP-Content.zip", "w", compression=ZIP_DEFLATED, compresslevel=9) as bundle:
+              for name in files:
+                  path = Path(name)
+                  if not path.is_file():
+                      raise SystemExit(f"Required update file is missing: {name}")
+                  bundle.write(path, arcname=name)
+          archive = Path("TierPOP-Content.zip")
+          if archive.stat().st_size <= 0:
+              raise SystemExit("Content update archive is empty.")
+          print(f"Built content-only update: {archive.stat().st_size} bytes")
+          PY
 
       - name: Upload verified source bundle
         if: matrix.id == 'windows'
@@ -144,7 +168,7 @@ jobs:
                               findings.append(f"{path}:{node.lineno}: import {module}")
                   elif isinstance(node, ast.ImportFrom):
                       module = node.module or ""
-                      if path.name == "tierpop_redesign.py" and module == "urllib.request":
+                      if path.name in {"updater.py", "tierpop_redesign.py"} and module == "urllib.request":
                           continue
                       if module in blocked or any(module.startswith(item + ".") for item in blocked):
                           findings.append(f"{path}:{node.lineno}: from {module} import ...")
@@ -236,7 +260,8 @@ jobs:
         working-directory: source/TierPOP
         run: |
           python -m PyInstaller --noconfirm --clean --onefile --windowed \
-            --name TierPOP --add-data "assets/tierpop.ico:assets" main.py
+            --name TierPOP --add-data "TierPOP-Content.zip:." \
+            --hidden-import PySide6.QtCore --hidden-import PySide6.QtGui --hidden-import PySide6.QtWidgets launcher.py
 
       - name: Build macOS application
         if: startsWith(matrix.id, 'macos-')
@@ -244,7 +269,8 @@ jobs:
         working-directory: source/TierPOP
         run: |
           python -m PyInstaller --noconfirm --clean --onefile --windowed \
-            --name TierPOP --add-data "assets/tierpop.ico:assets" main.py
+            --name TierPOP --add-data "TierPOP-Content.zip:." \
+            --hidden-import PySide6.QtCore --hidden-import PySide6.QtGui --hidden-import PySide6.QtWidgets launcher.py
 
       - name: Package Windows download
         if: matrix.id == 'windows'
@@ -304,6 +330,15 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Upload platform-independent content update
+        if: matrix.id == 'windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: TierPOP-release-content
+          path: source/TierPOP/TierPOP-Content.zip
+          if-no-files-found: error
+          retention-days: 7
+
   publish-release:
     name: Publish all desktop downloads
     permissions:
@@ -327,6 +362,7 @@ jobs:
           test -s release-assets/TierPOP-Linux-x86_64.tar.gz
           test -s release-assets/TierPOP-macOS-AppleSilicon.zip
           test -s release-assets/TierPOP-macOS-Intel.zip
+          test -s release-assets/TierPOP-Content.zip
           ls -lh release-assets
 
       - name: Publish direct downloads on GitHub Releases
@@ -337,12 +373,12 @@ jobs:
           TARGET_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          tag="v0.8.0-desktop.1"
+          tag="v0.9.0-desktop.1"
           if gh release view "$tag" --repo "$REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$tag" release-assets/* --repo "$REPOSITORY" --clobber
           else
             gh release create "$tag" release-assets/* --repo "$REPOSITORY" \
               --target "$TARGET_SHA" \
-              --title "TierPOP v0.8.0 - Desktop UI rebuild" \
-              --notes "TierPOP v0.8.0 standalone desktop downloads for Windows x64, Linux x86_64, macOS Apple Silicon and macOS Intel. Rebuilds the Home, POP Library and collection pages with a more restrained desktop interface; fixes Light mode consistency, duplicate stylesheet growth, tile dragging and stale gallery updates. Keeps the existing project format, ranking editor, Emoji Studio and visible updater controls. Downloads are verified and published from the official TierPOP GitHub Releases. The macOS app is not notarized; on first launch, Control-click the app and choose Open if Gatekeeper blocks it."
+              --title "TierPOP v0.9.0 - Content-only updater" \
+              --notes "TierPOP v0.9.0 desktop launcher downloads for Windows x64, Linux x86_64, macOS Apple Silicon and macOS Intel, plus TierPOP-Content.zip for platform-independent updates. The existing v0.8.0 updater downloads the new launcher as its final full-app update. First launch extracts its embedded seed-content archive into the external Content folder. After that, the updater downloads and SHA-256 verifies only TierPOP-Content.zip, stages the new files, and replaces Content while leaving the installed executable untouched. The app, project format, ranking editor, Design Studio and Emoji Studio remain available. The macOS app is not notarized; on first launch, Control-click the app and choose Open if Gatekeeper blocks it."
           fi

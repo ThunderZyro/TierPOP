@@ -1,8 +1,8 @@
-# Slim Windows one-file build for TierPOP.
+# Stable one-file launcher for TierPOP.
 #
-# Keep the Qt Core/Gui/Widgets runtime and the Windows platform plugin.
-# TierPOP does not use Qt Network (the updater uses Python urllib), QML/Quick,
-# PDF, SVG, OpenGL, virtual keyboard, or Qt's translation catalogues.
+# The executable keeps the Python/Qt runtime and initial seed-content.zip so
+# existing standalone installations can migrate once. Later updates touch only
+# the external Content folder.
 
 from pathlib import Path
 
@@ -28,12 +28,16 @@ excluded_modules = [
     "PySide6.QtWebSockets", "PySide6.QtXml",
 ]
 
+seed_archive = root / "TierPOP-Content.zip"
+if not seed_archive.is_file():
+    raise SystemExit("Build TierPOP-Content.zip before running PyInstaller.")
+
 analysis = Analysis(
-    [str(root / "main.py")],
+    [str(root / "launcher.py")],
     pathex=[str(root)],
     binaries=[],
-    datas=[(str(root / "assets" / "tierpop.ico"), "assets")],
-    hiddenimports=[],
+    datas=[(str(seed_archive), ".")],
+    hiddenimports=["PySide6.QtCore", "PySide6.QtGui", "PySide6.QtWidgets"],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
@@ -42,24 +46,14 @@ analysis = Analysis(
     optimize=0,
 )
 
-# PySide6's hook may collect optional Qt runtime libraries, plugins, and
-# translations even when their Python modules are excluded. Prune by the
-# destination name in the frozen package, not by the source file path.
 drop_binaries = {
-    "pyside6/qt6network.dll",
-    "pyside6/qtnetwork.pyd",
-    "pyside6/qt6opengl.dll",
-    "pyside6/qt6pdf.dll",
-    "pyside6/qt6qml.dll",
-    "pyside6/qt6qmlmeta.dll",
-    "pyside6/qt6qmlmodels.dll",
-    "pyside6/qt6qmlworkerscript.dll",
-    "pyside6/qt6quick.dll",
-    "pyside6/qt6svg.dll",
-    "pyside6/qt6virtualkeyboard.dll",
-    "pyside6/opengl32sw.dll",
+    "pyside6/qt6network.dll", "pyside6/qtnetwork.pyd",
+    "pyside6/qt6opengl.dll", "pyside6/qt6pdf.dll",
+    "pyside6/qt6qml.dll", "pyside6/qt6qmlmeta.dll",
+    "pyside6/qt6qmlmodels.dll", "pyside6/qt6qmlworkerscript.dll",
+    "pyside6/qt6quick.dll", "pyside6/qt6svg.dll",
+    "pyside6/qt6virtualkeyboard.dll", "pyside6/opengl32sw.dll",
 }
-
 required_plugins = {
     "pyside6/plugins/platforms/qwindows.dll",
     "pyside6/plugins/imageformats/qgif.dll",
@@ -71,46 +65,24 @@ required_plugins = {
 
 def keep_entry(entry):
     destination = entry[0].replace(chr(92), "/").lower()
-
     if destination in drop_binaries:
         return False
-
     if destination.startswith("pyside6/plugins/"):
         return destination in required_plugins
-
     if destination.startswith("pyside6/translations/"):
         return False
-
     return True
 
 
-analysis.binaries = [
-    entry for entry in analysis.binaries if keep_entry(entry)
-]
-analysis.datas = [
-    entry for entry in analysis.datas if keep_entry(entry)
-]
+analysis.binaries = [entry for entry in analysis.binaries if keep_entry(entry)]
+analysis.datas = [entry for entry in analysis.datas if keep_entry(entry)]
 
 pyz = PYZ(analysis.pure)
-
 exe = EXE(
-    pyz,
-    analysis.scripts,
-    analysis.binaries,
-    analysis.datas,
-    [],
-    name="TierPOP",
-    debug=False,
-    bootloader_ignore_signals=False,
-    strip=False,
-    upx=True,
-    upx_exclude=[],
-    runtime_tmpdir=None,
-    console=False,
-    disable_windowed_traceback=False,
-    argv_emulation=False,
-    target_arch=None,
-    codesign_identity=None,
-    entitlements_file=None,
+    pyz, analysis.scripts, analysis.binaries, analysis.datas, [],
+    name="TierPOP", debug=False, bootloader_ignore_signals=False,
+    strip=False, upx=True, upx_exclude=[], runtime_tmpdir=None,
+    console=False, disable_windowed_traceback=False, argv_emulation=False,
+    target_arch=None, codesign_identity=None, entitlements_file=None,
     icon=str(root / "assets" / "tierpop.ico"),
 )
