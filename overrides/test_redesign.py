@@ -4,7 +4,7 @@ import unittest
 from tierpop_redesign import (
     ALLOWED_GALLERY_HOSTS, MINECRAFT_ICON_URLS, PALWORLD_ICON_URLS,
     PALWORLD_PALS, DARK_PALETTES, normalize_scale, _collection_data,
-    _tp_valid_image_payload,
+    _tp_valid_image_payload, GalleryThumbnailReceiver, QDrag,
 )
 from urllib.parse import urlparse
 
@@ -98,6 +98,7 @@ class RedesignWindowIntegrationTests(unittest.TestCase):
         self.assertIn("Check for updates", self.window._tp_update_button.text())
         self.assertTrue(hasattr(self.window, "_tp_home_update_button"))
         self.assertIn("Check for updates", self.window._tp_home_update_button.text())
+        self.assertFalse(self.window._tp_home_update_button.isHidden())
         self.assertFalse(self.window.menuBar().isVisible())
 
     def test_emoji_studio_is_registered_in_app_navigation(self):
@@ -129,6 +130,42 @@ class RedesignWindowIntegrationTests(unittest.TestCase):
         self.assertGreater(self.window.tile_width, original[0])
         self.assertGreater(self.window.tile_height, original[1])
         self.redesign._tp_set_tile_scale(self.window, 1.0, persist=False)
+
+
+    def test_drag_handler_has_its_qt_drag_dependency(self):
+        self.assertTrue(callable(QDrag))
+
+    def test_theme_switches_are_idempotent_and_light_pages_have_light_colors(self):
+        self.window.set_theme("light", persist=False)
+        light = self.app.styleSheet()
+        self.assertIn("#f1f2f3", light)
+        self.assertEqual(light.count("QFrame#tpSidebar"), 1)
+
+        self.window.set_theme("light", persist=False)
+        self.assertEqual(self.app.styleSheet(), light)
+
+        self.window.set_theme("dark", persist=False)
+        dark = self.app.styleSheet()
+        self.assertIn("#17191d", dark)
+        self.assertEqual(dark.count("QFrame#tpSidebar"), 1)
+
+    def test_stale_gallery_progress_is_ignored_after_search_changes(self):
+        previous_generation = self.window._tp_collection_generation
+        previous_text = self.window._tp_collection_count.text()
+        try:
+            self.window._tp_collection_generation = 4
+            self.window._tp_collection_count.setText("Current search results")
+            receiver = GalleryThumbnailReceiver(self.window)
+            receiver.progress_updated(1, 10, 3)
+            self.assertEqual(
+                self.window._tp_collection_count.text(),
+                "Current search results",
+            )
+            receiver.progress_updated(1, 10, 4)
+            self.assertIn("Loading artwork", self.window._tp_collection_count.text())
+        finally:
+            self.window._tp_collection_generation = previous_generation
+            self.window._tp_collection_count.setText(previous_text)
 
 
 if __name__ == "__main__":
