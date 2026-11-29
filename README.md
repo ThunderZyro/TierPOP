@@ -9,7 +9,7 @@ TierPOP is a free desktop ranking app. Drag characters around, build tiers, and 
 
 ## Automatic updates
 
-TierPOP checks GitHub Releases for new versions. **When moving from v0.8.0, install the v0.9.0 desktop download once manually.** The previous one-file app cannot install this launcher architecture by itself. The new launcher creates a separate `Content` folder on first run. From then on, updates download and verify `TierPOP-Content.zip` only, then replace that folder; the installed `TierPOP.exe` is left untouched. The content update is shared by Windows, Linux, and macOS.
+TierPOP checks GitHub Releases for new versions. When moving from v0.8.0, the existing updater downloads the v0.9.0 launcher as its final full-app update. The new launcher creates a separate `Content` folder on first run. From then on, updates download and verify `TierPOP-Content.zip` only, then replace that folder; the installed `TierPOP.exe` is left untouched. The content update is shared by Windows, Linux, and macOS.
 
 ## Pick your POP
 
