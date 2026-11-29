@@ -96,6 +96,8 @@ class RedesignWindowIntegrationTests(unittest.TestCase):
         self.assertTrue(hasattr(self.window, "update_manager"))
         self.assertTrue(hasattr(self.window, "_tp_update_button"))
         self.assertIn("Check for updates", self.window._tp_update_button.text())
+        self.assertTrue(hasattr(self.window, "_tp_home_update_button"))
+        self.assertIn("Check for updates", self.window._tp_home_update_button.text())
         self.assertFalse(self.window.menuBar().isVisible())
 
     def test_emoji_studio_is_registered_in_app_navigation(self):
