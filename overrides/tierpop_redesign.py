@@ -10,6 +10,7 @@ collections, an embedded design page, a guide, zoom controls, and motion.
 from copy import deepcopy
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+from threading import Event
 from urllib.parse import urlparse
 import hashlib
 import json
@@ -20,7 +21,7 @@ import urllib.error
 import urllib.request
 
 from PySide6.QtCore import Qt, QEvent, QPropertyAnimation, QEasingCurve, QTimer, QUrl, QRect, QPoint, QMimeData, QObject, QThread, Signal, Slot, QStandardPaths, QSize
-from PySide6.QtGui import QColor, QDesktopServices, QFont, QImage, QImageReader, QPainter, QPixmap
+from PySide6.QtGui import QColor, QDesktopServices, QDrag, QFont, QImage, QImageReader, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QFileDialog, QFrame, QGraphicsDropShadowEffect,
     QGraphicsOpacityEffect, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
@@ -903,8 +904,10 @@ class GalleryThumbnailReceiver(QObject):
         super().__init__(parent)
         self.window = window
 
-    @Slot(str, object)
-    def image_ready(self, image_key, payload):
+    @Slot(str, object, int)
+    def image_ready(self, image_key, payload, generation):
+        if generation != getattr(self.window, "_tp_collection_generation", 0):
+            return
         if payload:
             _tp_show_thumbnail(self.window, image_key, payload)
             return
@@ -914,9 +917,14 @@ class GalleryThumbnailReceiver(QObject):
             label.setText("No preview")
             label.setToolTip("The image source did not return a usable image. Check your connection, then retry.")
             self.window._tp_thumbnail_failures = getattr(self.window, "_tp_thumbnail_failures", 0) + 1
+            retry = getattr(self.window, "_tp_retry_gallery_button", None)
+            if retry is not None:
+                retry.setVisible(True)
 
-    @Slot(int, int)
-    def progress_updated(self, done, total):
+    @Slot(int, int, int)
+    def progress_updated(self, done, total, generation):
+        if generation != getattr(self.window, "_tp_collection_generation", 0):
+            return
         labels = getattr(self.window, "_tp_thumbnail_labels", {})
         failures = getattr(self.window, "_tp_thumbnail_failures", 0)
         suffix = f" · {failures} unavailable" if failures else ""
@@ -929,14 +937,20 @@ class GalleryThumbnailReceiver(QObject):
 class GalleryThumbnailLoader(QObject):
     """Fetch only approved public thumbnail hosts, off the GUI thread."""
 
-    imageReady = Signal(str, object)
-    progress = Signal(int, int)
+    imageReady = Signal(str, object, int)
+    progress = Signal(int, int, int)
     finished = Signal()
 
-    def __init__(self, jobs, cache_dir: Path, parent=None):
+    def __init__(self, jobs, cache_dir: Path, generation=0, parent=None):
         super().__init__(parent)
         self.jobs = dict(jobs)
         self.cache_dir = cache_dir
+        self.generation = int(generation)
+        self.cancel_event = Event()
+
+    def cancel(self):
+        """Request a cooperative stop without touching Qt objects from this thread."""
+        self.cancel_event.set()
 
     def _fetch_one(self, item):
         key, url = item
@@ -955,7 +969,7 @@ class GalleryThumbnailLoader(QObject):
                 cache_file.unlink(missing_ok=True)
 
             headers = {
-                "User-Agent": "TierPOP/0.7.0 (desktop character gallery)",
+                "User-Agent": "TierPOP/0.8.0 (desktop character gallery)",
                 "Accept": "image/avif,image/webp,image/png,image/jpeg,image/*;q=0.9,*/*;q=0.5",
             }
             if parsed.hostname == "cdn.paldb.cc":
@@ -968,18 +982,22 @@ class GalleryThumbnailLoader(QObject):
 
             payload = b""
             for attempt in range(2):
+                if self.cancel_event.is_set():
+                    return key, b""
                 try:
-                    with urllib.request.urlopen(request, timeout=14) as response:
+                    with urllib.request.urlopen(request, timeout=6) as response:
                         final_url = urlparse(response.geturl())
                         if final_url.scheme != "https" or final_url.hostname not in ALLOWED_GALLERY_HOSTS:
                             return key, b""
                         payload = response.read(MAX_GALLERY_BYTES + 1)
+                    if self.cancel_event.is_set():
+                        return key, b""
                     if _tp_valid_image_payload(payload):
                         break
                     payload = b""
                 except (OSError, urllib.error.URLError, urllib.error.HTTPError):
                     payload = b""
-                if attempt == 0:
+                if attempt == 0 and not self.cancel_event.is_set():
                     time.sleep(0.35)
 
             if not payload:
@@ -1002,53 +1020,129 @@ class GalleryThumbnailLoader(QObject):
     def run(self):
         total = len(self.jobs)
         done = 0
-        with ThreadPoolExecutor(max_workers=3) as pool:
-            futures = [pool.submit(self._fetch_one, item) for item in self.jobs.items()]
-            for future in as_completed(futures):
-                try:
-                    key, payload = future.result()
-                except Exception:
-                    key, payload = "", b""
-                if key:
-                    # Emit failures too; blank cards now get a visible status.
-                    self.imageReady.emit(key, payload)
-                done += 1
-                self.progress.emit(done, total)
-        self.finished.emit()
+        try:
+            with ThreadPoolExecutor(max_workers=3) as pool:
+                futures = [pool.submit(self._fetch_one, item) for item in self.jobs.items()]
+                for future in as_completed(futures):
+                    if self.cancel_event.is_set():
+                        for pending in futures:
+                            pending.cancel()
+                        break
+                    try:
+                        key, payload = future.result()
+                    except Exception:
+                        key, payload = "", b""
+                    if key:
+                        # Emit failures too; blank cards now get a visible status.
+                        self.imageReady.emit(key, payload, self.generation)
+                    done += 1
+                    self.progress.emit(done, total, self.generation)
+        finally:
+            self.finished.emit()
 
 
 REDESIGN_QSS = r"""
-QMainWindow { background: #0d1018; }
-QFrame#tpSidebar { background: #111521; border-right: 1px solid #252b3c; }
-QLabel#tpLogo { color: #ffffff; font-size: 21pt; font-weight: 950; letter-spacing: 1px; }
-QLabel#tpLogoSub { color: #8992aa; font-size: 8pt; }
-QLabel#tpEyebrow { color: #a99aff; font-size: 8pt; font-weight: 900; letter-spacing: 2px; }
-QLabel#tpHero { color: #ffffff; font-size: 27pt; font-weight: 900; }
-QLabel#tpSubhero { color: #aab2c6; font-size: 10pt; }
-QPushButton#tpNav { text-align: left; padding: 12px 14px; border: 1px solid transparent; background: transparent; color: #aab2c6; font-weight: 700; }
-QPushButton#tpNav:hover { background: #1d2332; color: #ffffff; }
-QPushButton#tpNav:checked { background: #292442; border: 1px solid #50427d; color: #ffffff; }
-QFrame#tpFeatureCard { background: #171d2a; border: 1px solid #30394d; border-radius: 18px; }
-QFrame#tpFeatureCard:hover { border: 1px solid #8b75e8; }
-QLabel#tpCardTitle { color: #ffffff; font-size: 16pt; font-weight: 850; }
-QLabel#tpCardText { color: #aab2c6; font-size: 9pt; }
-QFrame#tpSurface { background: #171d2a; border: 1px solid #30394d; border-radius: 16px; }
-QFrame#tpCharacterCard { background: #171d2a; border: 1px solid #30394d; border-radius: 12px; }
-QFrame#tpCharacterCard:hover { background: #20283a; border: 1px solid #8b75e8; }
-QLabel#tpCharacterName { color: #f5f6fb; font-weight: 800; }
-QLabel#tpCharacterKind { color: #8792ab; font-size: 8pt; }
-QPushButton#tpPrimary { background: #8c6cf0; color: #ffffff; border: 1px solid #a18afa; font-weight: 850; padding: 11px 16px; border-radius: 10px; }
-QPushButton#tpPrimary:hover { background: #9b7cf8; }
-QPushButton#tpSecondary { background: #242b3c; color: #edf0fa; border: 1px solid #3a455d; font-weight: 750; padding: 10px 14px; border-radius: 10px; }
-QPushButton#tpSecondary:hover { background: #303950; border-color: #7765ba; }
-QLineEdit#tpSearch, QComboBox#tpControl, QSpinBox#tpControl { background: #101521; color: #f5f6fb; border: 1px solid #3a455d; border-radius: 9px; padding: 8px 10px; min-height: 20px; }
-QSlider#tpZoom::groove:horizontal { height: 6px; background: #343b50; border-radius: 3px; }
-QSlider#tpZoom::handle:horizontal { background: #a18afa; border: 2px solid #ffffff; width: 15px; margin: -6px 0; border-radius: 8px; }
-QLabel#tpSection { color: #f2f4fb; font-size: 13pt; font-weight: 850; }
-QLabel#tpMuted { color: #8e98b0; }
-QFrame#dropZone[tpDropHover="true"], QFrame#tray[tpDropHover="true"] { background: rgba(139,108,240,35); border: 2px dashed #a18afa; border-radius: 12px; }
-QFrame#tile[tpDragging="true"] { border: 2px solid #c5b8ff; }
-QFrame#tile[tpDropping="true"] { border: 2px solid #a18afa; }
+/* TierPOP desktop system — dark */
+QMainWindow { background: #17191d; }
+QFrame#tpSidebar { background: #202329; border-right: 1px solid #34383f; }
+QLabel#tpLogo { color: #f4f3ef; font-size: 19pt; font-weight: 800; }
+QLabel#tpLogoSub { color: #8d929b; font-size: 8pt; letter-spacing: 1px; }
+QLabel#tpEyebrow { color: #9ca3af; font-size: 8pt; font-weight: 750; letter-spacing: 1.2px; }
+QLabel#tpHero { color: #f4f3ef; font-size: 23pt; font-weight: 750; }
+QLabel#tpSubhero { color: #a7abb2; font-size: 10pt; }
+QLabel#tpGroupLabel { color: #7f858e; font-size: 8pt; font-weight: 750; letter-spacing: 1px; }
+QPushButton#tpNav { text-align: left; padding: 9px 11px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: #b7bbc2; font-weight: 600; min-height: 21px; }
+QPushButton#tpNav:hover { background: #2b3038; color: #f4f3ef; }
+QPushButton#tpNav:checked { background: #353947; border: 1px solid #4a5060; color: #ffffff; }
+QFrame#tpFeatureCard, QFrame#tpSurface, QFrame#tpListRow, QFrame#tpQuickStart { background: #22262c; border: 1px solid #373c45; border-radius: 9px; }
+QFrame#tpListRow:hover { background: #282d34; border-color: #565d68; }
+QFrame#tpQuickStart { background: #252a32; border-color: #414854; }
+QLabel#tpCardTitle { color: #f1f0ec; font-size: 12pt; font-weight: 700; }
+QLabel#tpCardText { color: #a5aab2; font-size: 9pt; }
+QLabel#tpCollectionMark { background: #343a43; color: #e2ddcc; border-radius: 7px; font-size: 10pt; font-weight: 800; }
+QLabel#tpCharacterPlaceholder { background: #343a43; color: #e2ddcc; border: 1px solid #4b525d; border-radius: 7px; font-size: 23pt; font-weight: 700; }
+QFrame#tpSidebarFooter { background: #1b1e23; border: 1px solid #363c45; border-radius: 8px; }
+QFrame#tpSidebarDivider { color: #363c45; }
+QFrame#tpCharacterCard { background: #22262c; border: 1px solid #383e47; border-radius: 8px; }
+QFrame#tpCharacterCard:hover { background: #282d34; border-color: #666d78; }
+QLabel#tpCharacterName { color: #f0efeb; font-weight: 700; }
+QLabel#tpCharacterKind { color: #9298a2; font-size: 8pt; }
+QLabel#tpMuted { color: #9298a2; }
+QLabel#tpSection { color: #e9e8e4; font-size: 12pt; font-weight: 700; }
+QLabel#tpMeta { color: #a1a6af; font-size: 8pt; }
+QLabel#tpCount { color: #bfc3ca; background: #30353e; border: 1px solid #444a55; border-radius: 5px; padding: 4px 7px; font-size: 8pt; }
+QPushButton#tpPrimary { background: #d0c5a5; color: #24231f; border: 1px solid #ded4b8; font-weight: 750; padding: 8px 13px; border-radius: 7px; min-height: 19px; }
+QPushButton#tpPrimary:hover { background: #ded3b4; }
+QPushButton#tpPrimary:pressed { background: #c3b795; }
+QPushButton#tpSecondary { background: #30353d; color: #e6e6e2; border: 1px solid #454b55; font-weight: 650; padding: 7px 12px; border-radius: 7px; min-height: 19px; }
+QPushButton#tpSecondary:hover { background: #3a404a; border-color: #626a76; }
+QPushButton#tpSecondary:pressed { background: #292e35; }
+QLineEdit#tpSearch, QComboBox#tpControl, QSpinBox#tpControl { background: #1b1e23; color: #efeee9; border: 1px solid #424852; border-radius: 7px; padding: 7px 9px; min-height: 20px; selection-background-color: #a79a76; }
+QLineEdit#tpSearch:focus, QComboBox#tpControl:focus, QSpinBox#tpControl:focus { border: 1px solid #b6aa88; }
+QComboBox#tpControl::drop-down { border: 0; width: 22px; }
+QSlider#tpZoom::groove:horizontal { height: 5px; background: #454b54; border-radius: 2px; }
+QSlider#tpZoom::handle:horizontal { background: #d0c5a5; border: 1px solid #f2ead5; width: 13px; margin: -5px 0; border-radius: 7px; }
+QScrollArea { border: 0; background: transparent; }
+QScrollBar:vertical { background: transparent; width: 10px; margin: 2px; }
+QScrollBar::handle:vertical { background: #4b515b; border-radius: 4px; min-height: 28px; }
+QScrollBar::handle:vertical:hover { background: #666e7a; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+QToolTip { background: #292d34; color: #f2f1ec; border: 1px solid #4b515b; padding: 5px 7px; }
+QFrame#dropZone[tpDropHover="true"], QFrame#tray[tpDropHover="true"] { background: rgba(208,197,165,28); border: 2px dashed #c9bc98; border-radius: 8px; }
+QFrame#tile[tpDragging="true"] { border: 2px solid #e0d4b4; }
+QFrame#tile[tpDropping="true"] { border: 2px solid #c9bc98; }
+"""
+
+LIGHT_REDESIGN_QSS = r"""
+/* TierPOP desktop system — light */
+QMainWindow { background: #f1f2f3; }
+QFrame#tpSidebar { background: #e8e9eb; border-right: 1px solid #d4d6d9; }
+QLabel#tpLogo { color: #24272b; font-size: 19pt; font-weight: 800; }
+QLabel#tpLogoSub { color: #777e87; font-size: 8pt; letter-spacing: 1px; }
+QLabel#tpEyebrow { color: #737a83; font-size: 8pt; font-weight: 750; letter-spacing: 1.2px; }
+QLabel#tpHero { color: #202328; font-size: 23pt; font-weight: 750; }
+QLabel#tpSubhero { color: #646b74; font-size: 10pt; }
+QLabel#tpGroupLabel { color: #858b93; font-size: 8pt; font-weight: 750; letter-spacing: 1px; }
+QPushButton#tpNav { text-align: left; padding: 9px 11px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: #505761; font-weight: 600; min-height: 21px; }
+QPushButton#tpNav:hover { background: #dcdee1; color: #202328; }
+QPushButton#tpNav:checked { background: #d8d8df; border: 1px solid #c5c6ce; color: #24252b; }
+QFrame#tpFeatureCard, QFrame#tpSurface, QFrame#tpListRow, QFrame#tpQuickStart { background: #ffffff; border: 1px solid #d7d9dc; border-radius: 9px; }
+QFrame#tpListRow:hover { background: #f7f7f7; border-color: #bfc3c9; }
+QFrame#tpQuickStart { background: #f8f8f6; border-color: #d4d5d2; }
+QLabel#tpCardTitle { color: #25282d; font-size: 12pt; font-weight: 700; }
+QLabel#tpCardText { color: #626a74; font-size: 9pt; }
+QLabel#tpCollectionMark { background: #e7e8e9; color: #40464e; border-radius: 7px; font-size: 10pt; font-weight: 800; }
+QLabel#tpCharacterPlaceholder { background: #eceef0; color: #565c65; border: 1px solid #d5d8dc; border-radius: 7px; font-size: 23pt; font-weight: 700; }
+QFrame#tpSidebarFooter { background: #e1e3e5; border: 1px solid #d0d3d6; border-radius: 8px; }
+QFrame#tpSidebarDivider { color: #d2d5d8; }
+QFrame#tpCharacterCard { background: #ffffff; border: 1px solid #d8dade; border-radius: 8px; }
+QFrame#tpCharacterCard:hover { background: #fafafa; border-color: #b9bec6; }
+QLabel#tpCharacterName { color: #25282d; font-weight: 700; }
+QLabel#tpCharacterKind { color: #737a83; font-size: 8pt; }
+QLabel#tpMuted { color: #737a83; }
+QLabel#tpSection { color: #292c31; font-size: 12pt; font-weight: 700; }
+QLabel#tpMeta { color: #737a83; font-size: 8pt; }
+QLabel#tpCount { color: #545b64; background: #eceef0; border: 1px solid #d5d8dc; border-radius: 5px; padding: 4px 7px; font-size: 8pt; }
+QPushButton#tpPrimary { background: #4c4b57; color: #ffffff; border: 1px solid #4c4b57; font-weight: 750; padding: 8px 13px; border-radius: 7px; min-height: 19px; }
+QPushButton#tpPrimary:hover { background: #393943; }
+QPushButton#tpPrimary:pressed { background: #2d2d35; }
+QPushButton#tpSecondary { background: #f1f2f3; color: #292d32; border: 1px solid #d1d4d8; font-weight: 650; padding: 7px 12px; border-radius: 7px; min-height: 19px; }
+QPushButton#tpSecondary:hover { background: #e5e7e9; border-color: #b9bec5; }
+QPushButton#tpSecondary:pressed { background: #dfe1e3; }
+QLineEdit#tpSearch, QComboBox#tpControl, QSpinBox#tpControl { background: #ffffff; color: #25282d; border: 1px solid #d1d4d8; border-radius: 7px; padding: 7px 9px; min-height: 20px; selection-background-color: #bdbbc7; }
+QLineEdit#tpSearch:focus, QComboBox#tpControl:focus, QSpinBox#tpControl:focus { border: 1px solid #777486; }
+QComboBox#tpControl::drop-down { border: 0; width: 22px; }
+QSlider#tpZoom::groove:horizontal { height: 5px; background: #d3d6da; border-radius: 2px; }
+QSlider#tpZoom::handle:horizontal { background: #56545f; border: 1px solid #ffffff; width: 13px; margin: -5px 0; border-radius: 7px; }
+QScrollArea { border: 0; background: transparent; }
+QScrollBar:vertical { background: transparent; width: 10px; margin: 2px; }
+QScrollBar::handle:vertical { background: #c3c7cc; border-radius: 4px; min-height: 28px; }
+QScrollBar::handle:vertical:hover { background: #a8adb4; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+QToolTip { background: #ffffff; color: #25282d; border: 1px solid #d0d3d7; padding: 5px 7px; }
+QFrame#dropZone[tpDropHover="true"], QFrame#tray[tpDropHover="true"] { background: rgba(86,84,95,18); border: 2px dashed #777486; border-radius: 8px; }
+QFrame#tile[tpDragging="true"] { border: 2px solid #777486; }
+QFrame#tile[tpDropping="true"] { border: 2px solid #777486; }
 """
 
 def normalize_scale(value) -> float:
@@ -1061,15 +1155,19 @@ def normalize_scale(value) -> float:
 
 def _make_scroll_page():
     page = QWidget()
+    page.setObjectName("tpPage")
     outer = QVBoxLayout(page)
     outer.setContentsMargins(0, 0, 0, 0)
     outer.setSpacing(0)
     scroll = QScrollArea()
+    scroll.setObjectName("tpPageScroll")
     scroll.setWidgetResizable(True)
     scroll.setFrameShape(QFrame.Shape.NoFrame)
+    scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
     body = QWidget()
+    body.setObjectName("tpPageBody")
     layout = QVBoxLayout(body)
-    layout.setContentsMargins(30, 26, 30, 32)
+    layout.setContentsMargins(34, 28, 38, 34)
     layout.setSpacing(18)
     scroll.setWidget(body)
     outer.addWidget(scroll)
@@ -1079,8 +1177,8 @@ def _make_scroll_page():
 def _heading(title, subtitle=""):
     block = QWidget()
     layout = QVBoxLayout(block)
-    layout.setContentsMargins(0, 0, 0, 8)
-    layout.setSpacing(6)
+    layout.setContentsMargins(0, 0, 0, 5)
+    layout.setSpacing(5)
     title_label = QLabel(title)
     title_label.setObjectName("tpHero")
     title_label.setWordWrap(True)
@@ -1094,141 +1192,144 @@ def _heading(title, subtitle=""):
 
 
 def _eyebrow(text):
-    label = QLabel(text.upper())
+    label = QLabel(str(text).upper())
     label.setObjectName("tpEyebrow")
     return label
 
 
-def _make_button(text, callback, primary=False):
+def _make_button(text, callback, primary=False, compact=False):
     button = QPushButton(text)
     button.setObjectName("tpPrimary" if primary else "tpSecondary")
     button.setCursor(Qt.CursorShape.PointingHandCursor)
+    button.setMinimumHeight(30 if compact else 35)
     button.clicked.connect(callback)
     return button
 
 
-def _add_shadow(widget, blur=28, y=8):
-    shadow = QGraphicsDropShadowEffect(widget)
-    shadow.setBlurRadius(blur)
-    shadow.setOffset(0, y)
-    shadow.setColor(QColor(0, 0, 0, 85))
-    widget.setGraphicsEffect(shadow)
-
-
-def _feature_card(title, description, icon, action_text, callback, tint="#24213b"):
-    card = QFrame()
-    card.setObjectName("tpFeatureCard")
-    card.setMinimumHeight(175)
-    card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-    card.setStyleSheet(f"QFrame#tpFeatureCard {{ background: {tint}; border: 1px solid #353c52; border-radius: 18px; }}")
-    layout = QVBoxLayout(card)
-    layout.setContentsMargins(20, 18, 20, 18)
-    layout.setSpacing(8)
-    symbol = QLabel(icon)
-    symbol.setStyleSheet("font-size: 26pt;")
-    layout.addWidget(symbol)
-    name = QLabel(title)
-    name.setObjectName("tpCardTitle")
-    layout.addWidget(name)
-    desc = QLabel(description)
-    desc.setObjectName("tpCardText")
-    desc.setWordWrap(True)
-    layout.addWidget(desc, 1)
-    button = _make_button(action_text, callback, True)
-    layout.addWidget(button, 0, Qt.AlignmentFlag.AlignLeft)
-    _add_shadow(card, 20, 5)
-    return card
-
-
 def _set_page(window, name, animate=True):
+    """Switch the in-app page stack and keep navigation selection in sync."""
     pages = getattr(window, "_tp_pages", {})
     stack = getattr(window, "_tp_stack", None)
     if name not in pages or stack is None:
         return
+
     page = pages[name]
     window._tp_active_page = name
     stack.setCurrentWidget(page)
+
+    # A collection is a child page of POP Library, so keep its parent
+    # navigation item selected instead of leaving the sidebar with no active item.
+    active_nav = "library" if name == "collection" else name
     for key, button in getattr(window, "_tp_nav_buttons", {}).items():
-        button.setChecked(key == name)
+        button.setChecked(key == active_nav)
+
     if animate:
         effect = QGraphicsOpacityEffect(page)
         page.setGraphicsEffect(effect)
-        effect.setOpacity(0.45)
+        effect.setOpacity(0.55)
         animation = QPropertyAnimation(effect, b"opacity", window)
-        animation.setDuration(180)
-        animation.setStartValue(0.45)
+        animation.setDuration(140)
+        animation.setStartValue(0.55)
         animation.setEndValue(1.0)
         animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+
         def finish():
             page.setGraphicsEffect(None)
             animation.deleteLater()
+
         animation.finished.connect(finish)
         animation.start()
         window._tp_page_animation = animation
+
     if name == "board" and hasattr(window, "search_box"):
         window.search_box.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
 
-def _page_header(layout, eyebrow, title, subtitle):
-    layout.addWidget(_eyebrow(eyebrow))
-    layout.addWidget(_heading(title, subtitle))
+def _add_shadow(widget, blur=28, y=8):
+    # Kept for compatibility with older helper calls; the current UI uses
+    # borders and spacing instead of decorative drop shadows.
+    return None
 
 
-def _tp_new_board(window):
-    window.new_board()
-    _set_page(window, "board")
+def _section_title(title, detail=""):
+    row = QWidget()
+    layout = QHBoxLayout(row)
+    layout.setContentsMargins(0, 4, 0, 2)
+    layout.setSpacing(8)
+    heading = QLabel(title)
+    heading.setObjectName("tpSection")
+    layout.addWidget(heading)
+    if detail:
+        sub = QLabel(detail)
+        sub.setObjectName("tpMeta")
+        layout.addWidget(sub)
+    layout.addStretch(1)
+    return row
+
+
+def _collection_row(window, key, title, description, count, marker):
+    row = QFrame()
+    row.setObjectName("tpListRow")
+    row_layout = QHBoxLayout(row)
+    row_layout.setContentsMargins(14, 12, 14, 12)
+    row_layout.setSpacing(14)
+    mark = QLabel(marker)
+    mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    mark.setFixedSize(40, 40)
+    mark.setObjectName("tpCollectionMark")
+    row_layout.addWidget(mark)
+    text_col = QVBoxLayout()
+    text_col.setSpacing(3)
+    name = QLabel(title)
+    name.setObjectName("tpCardTitle")
+    desc = QLabel(description)
+    desc.setObjectName("tpCardText")
+    desc.setWordWrap(True)
+    text_col.addWidget(name)
+    text_col.addWidget(desc)
+    row_layout.addLayout(text_col, 1)
+    count_label = QLabel(count)
+    count_label.setObjectName("tpCount")
+    row_layout.addWidget(count_label)
+    browse = _make_button("Browse", lambda k=key: _tp_open_collection(window, k), False, True)
+    browse.setMinimumWidth(88)
+    row_layout.addWidget(browse)
+    return row
 
 
 def _build_home(window):
     page, layout = _make_scroll_page()
-    layout.addWidget(_eyebrow("TierPOP / your ranking playground"))
-    layout.addWidget(_heading("Turn opinions into rankings.", "Pick a ready-made character pack, start from scratch, or continue your latest tier list. The internet does not need another argument — but here we are."))
-    actions = QHBoxLayout()
-    actions.addWidget(_make_button("＋  New blank tier list", lambda: _tp_new_board(window), True))
-    actions.addWidget(_make_button("How do I use this?", lambda: _set_page(window, "guide")))
-    actions.addWidget(_make_button("✿ Custom emojis", lambda: _set_page(window, "emojis")))
-    window._tp_home_update_button = _make_button("↻ Check for updates", lambda: window.update_manager.check_now())
-    actions.addWidget(window._tp_home_update_button)
-    actions.addStretch(1)
-    layout.addLayout(actions)
-    layout.addSpacing(8)
-    layout.addWidget(_eyebrow("Jump straight in"))
-    grid = QGridLayout()
-    grid.setHorizontalSpacing(14)
-    grid.setVerticalSpacing(14)
-    grid.addWidget(_feature_card(
-        "Minecraft Characters POP",
-        "Rank mobs, bosses, villagers, legends, and questionable creepypastas.",
-        "⛏️", "Explore Minecraft →", lambda: _tp_open_collection(window, "minecraft"), "#1c2c29"
-    ), 0, 0)
-    grid.addWidget(_feature_card(
-        "Palworld Pals POP",
-        "Build your Pal tier list. Friendship is temporary; S-tier is forever.",
-        "🌴", "Explore Palworld →", lambda: _tp_open_collection(window, "palworld"), "#253023"
-    ), 0, 1)
-    grid.addWidget(_feature_card(
-        "Game Characters POP",
-        "Mario, Sonic, Pokémon, horror icons, and more familiar faces.",
-        "🎮", "Explore characters →", lambda: _tp_open_collection(window, "games"), "#28233d"
-    ), 1, 0)
-    grid.addWidget(_feature_card(
-        "Make your own POP",
-        "Bring your own images, add text, build tiers, and make the rules.",
-        "✨", "Open the editor →", lambda: _set_page(window, "board"), "#29243a"
-    ), 1, 1)
-    layout.addLayout(grid)
-    recent = QFrame()
-    recent.setObjectName("tpSurface")
-    recent_layout = QHBoxLayout(recent)
-    recent_layout.setContentsMargins(18, 14, 18, 14)
-    text_col = QVBoxLayout()
-    text_col.addWidget(QLabel("Already have a project?"))
-    hint = QLabel("Open a saved board and pick up where you left off.")
-    hint.setObjectName("tpMuted")
-    text_col.addWidget(hint)
-    recent_layout.addLayout(text_col, 1)
-    recent_layout.addWidget(_make_button("Open project…", window.open_project))
-    layout.addWidget(recent)
+
+    top = QHBoxLayout()
+    titles = QVBoxLayout()
+    titles.setSpacing(4)
+    titles.addWidget(_eyebrow("Workspace"))
+    titles.addWidget(_heading("Home", "Start a ranking or open a project you already have."))
+    top.addLayout(titles, 1)
+    top.addWidget(_make_button("Open project…", window.open_project, False))
+    window._tp_home_update_button = _make_button("Check for updates", lambda: window.update_manager.check_now(), False, True)
+    top.addWidget(window._tp_home_update_button)
+    top.addWidget(_make_button("＋  New board", lambda: _tp_new_board(window), True))
+    layout.addLayout(top)
+
+    layout.addWidget(_section_title("Starter collections", "Open a pack and add the items you want to rank."))
+    layout.addWidget(_collection_row(
+        window, "minecraft", "Minecraft", "Mobs, bosses and familiar characters.", "50+ items", "MC"
+    ))
+    layout.addWidget(_collection_row(
+        window, "palworld", "Palworld", "Browse the full Pal collection.", "288 Pals", "PW"
+    ))
+    layout.addWidget(_collection_row(
+        window, "games", "Game characters", "A mixed collection of characters from popular games.", "Starter pack", "GC"
+    ))
+
+    footer = QHBoxLayout()
+    footer.addWidget(QLabel("Need a hand?"))
+    help_text = QLabel("The Quick Guide covers the editor, keyboard shortcuts and exporting.")
+    help_text.setObjectName("tpMuted")
+    footer.addWidget(help_text, 1)
+    footer.addWidget(_make_button("Open guide", lambda: _set_page(window, "guide"), False, True))
+    layout.addLayout(footer)
     layout.addStretch(1)
     return page
 
@@ -1236,23 +1337,31 @@ def _build_home(window):
 def _build_sidebar(window):
     sidebar = QFrame()
     sidebar.setObjectName("tpSidebar")
-    sidebar.setFixedWidth(205)
+    sidebar.setFixedWidth(214)
     layout = QVBoxLayout(sidebar)
-    layout.setContentsMargins(15, 22, 15, 16)
-    layout.setSpacing(8)
+    layout.setContentsMargins(14, 18, 14, 14)
+    layout.setSpacing(5)
+
     logo = QLabel("TierPOP")
     logo.setObjectName("tpLogo")
     layout.addWidget(logo)
-    sub = QLabel("RANK. REARRANGE. REPEAT.")
+    sub = QLabel("DESKTOP TIER LIST EDITOR")
     sub.setObjectName("tpLogoSub")
     layout.addWidget(sub)
-    layout.addSpacing(26)
+
+    divider = QFrame()
+    divider.setFrameShape(QFrame.Shape.HLine)
+    divider.setObjectName("tpSidebarDivider")
+    layout.addWidget(divider)
+    layout.addSpacing(10)
+
+    group = QLabel("WORKSPACE")
+    group.setObjectName("tpGroupLabel")
+    layout.addWidget(group)
     nav_items = [
         ("home", "⌂   Home"),
         ("board", "▦   Editor"),
-        ("design", "✦   Design Studio"),
-        ("library", "▧   POP Library"),
-        ("guide", "?   Quick Guide"),
+        ("design", "◫   Design Studio"),
     ]
     window._tp_nav_buttons = {}
     for key, label in nav_items:
@@ -1264,58 +1373,87 @@ def _build_sidebar(window):
         layout.addWidget(button)
         window._tp_nav_buttons[key] = button
 
-    # The redesigned app hides the original menu bar. Keep the updater's
-    # manual action visible here as well as on Home so it never disappears
-    # behind the hidden Help menu.
-    update_button = QPushButton("↻   Check for updates")
+    explore = QLabel("COLLECTIONS")
+    explore.setObjectName("tpGroupLabel")
+    layout.addSpacing(14)
+    layout.addWidget(explore)
+    for key, label in [
+        ("library", "▤   POP Library"),
+        ("guide", "?   Quick Guide"),
+    ]:
+        button = QPushButton(label)
+        button.setObjectName("tpNav")
+        button.setCheckable(True)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.clicked.connect(lambda checked=False, target=key: _set_page(window, target))
+        layout.addWidget(button)
+        window._tp_nav_buttons[key] = button
+
+    layout.addStretch(1)
+    footer = QFrame()
+    footer.setObjectName("tpSidebarFooter")
+    footer_layout = QVBoxLayout(footer)
+    footer_layout.setContentsMargins(10, 10, 10, 10)
+    footer_layout.setSpacing(7)
+    update_button = QPushButton("↻  Check for updates")
     update_button.setObjectName("tpNav")
     update_button.setCursor(Qt.CursorShape.PointingHandCursor)
     update_button.setToolTip("Check GitHub for the latest TierPOP release")
-    update_button.clicked.connect(
-        lambda checked=False: window.update_manager.check_now()
-    )
+    update_button.clicked.connect(lambda checked=False: window.update_manager.check_now())
     window._tp_update_button = update_button
-    layout.addSpacing(12)
-    layout.addWidget(update_button)
-
-    layout.addStretch(1)
-    badge = QLabel("MADE FOR VERY IMPORTANT RANKINGS")
-    badge.setObjectName("tpLogoSub")
-    badge.setWordWrap(True)
-    layout.addWidget(badge)
+    footer_layout.addWidget(update_button)
+    footer_note = QLabel("Projects are stored on this device.")
+    footer_note.setObjectName("tpMeta")
+    footer_note.setWordWrap(True)
+    footer_layout.addWidget(footer_note)
+    layout.addWidget(footer)
     return sidebar
+
+def _page_header(layout, eyebrow, title, subtitle):
+    layout.addWidget(_eyebrow(eyebrow))
+    layout.addWidget(_heading(title, subtitle))
+
+
+def _tp_new_board(window):
+    window.new_board()
+    _set_page(window, "board")
 
 
 def _build_library(window):
     page, layout = _make_scroll_page()
-    _page_header(layout, "The POP library", "Choose your universe.", "Pick a collection to browse its characters. Add one, add the whole pack, or find artwork online.")
-    grid = QGridLayout()
-    grid.setSpacing(14)
-    cards = [
-        ("⛏️", "Minecraft Characters POP", "Overworld, Nether, End, and the strange stuff.", "minecraft", "#1c2c29"),
-        ("🌴", "Palworld Pals POP", "A Paldeck-sized amount of tier-list trouble.", "palworld", "#253023"),
-        ("🎮", "Game Characters POP", "A grab bag of familiar game characters.", "games", "#28233d"),
-    ]
-    for index, (icon, title, desc, key, tint) in enumerate(cards):
-        grid.addWidget(_feature_card(title, desc, icon, "Browse collection →", lambda k=key: _tp_open_collection(window, k), tint), index // 2, index % 2)
-    layout.addLayout(grid)
-    layout.addSpacing(10)
-    layout.addWidget(_eyebrow("Bring your own images"))
+    _page_header(
+        layout, "Collections", "POP Library",
+        "Browse a starter pack, add a whole collection, or bring in images from your computer.",
+    )
+    layout.addWidget(_section_title("Starter packs"))
+    layout.addWidget(_collection_row(
+        window, "minecraft", "Minecraft", "Mobs, bosses and familiar characters.", "50+ items", "MC"
+    ))
+    layout.addWidget(_collection_row(
+        window, "palworld", "Palworld", "Browse the full Pal collection.", "288 Pals", "PW"
+    ))
+    layout.addWidget(_collection_row(
+        window, "games", "Game characters", "A mixed collection of familiar game characters.", "Starter pack", "GC"
+    ))
+
+    layout.addSpacing(8)
     own = QFrame()
     own.setObjectName("tpSurface")
     own_l = QHBoxLayout(own)
-    own_l.setContentsMargins(18, 15, 18, 15)
+    own_l.setContentsMargins(16, 14, 16, 14)
+    own_l.setSpacing(12)
     own_txt = QVBoxLayout()
-    own_txt.addWidget(QLabel("Your own collection"))
-    sub = QLabel("Import images from your computer and build a custom POP.")
+    own_txt.setSpacing(3)
+    own_txt.addWidget(QLabel("Your own images"))
+    sub = QLabel("Choose pictures from your computer and add them to an empty or existing board.")
     sub.setObjectName("tpMuted")
+    sub.setWordWrap(True)
     own_txt.addWidget(sub)
     own_l.addLayout(own_txt, 1)
-    own_l.addWidget(_make_button("＋  Import images", lambda: _tp_import_images(window), True))
+    own_l.addWidget(_make_button("Import images…", lambda: _tp_import_images(window), True))
     layout.addWidget(own)
     layout.addStretch(1)
     return page
-
 
 def _collection_data(key):
     if key == "minecraft":
@@ -1340,8 +1478,9 @@ def _build_collection(window):
         window._tp_collection_scroll.verticalScrollBar().valueChanged.connect(
             lambda _value: window._tp_thumbnail_debounce.start()
         )
+
     top = QHBoxLayout()
-    back = _make_button("←  All collections", lambda: _set_page(window, "library"))
+    back = _make_button("←  POP Library", lambda: _set_page(window, "library"), False, True)
     top.addWidget(back)
     top.addStretch(1)
     layout.addLayout(top)
@@ -1354,37 +1493,55 @@ def _build_collection(window):
     window._tp_collection_subtitle.setObjectName("tpSubhero")
     window._tp_collection_subtitle.setWordWrap(True)
     layout.addWidget(window._tp_collection_subtitle)
+
     tools = QHBoxLayout()
     window._tp_collection_search = QLineEdit()
     window._tp_collection_search.setObjectName("tpSearch")
-    window._tp_collection_search.setPlaceholderText("Search this collection…")
-    window._tp_collection_search.textChanged.connect(lambda value: _tp_render_collection(window, value))
+    window._tp_collection_search.setPlaceholderText("Search by name…")
+    window._tp_collection_search.setClearButtonEnabled(True)
+    window._tp_collection_search.textChanged.connect(
+        lambda value: _tp_render_collection(window, value)
+    )
     tools.addWidget(window._tp_collection_search, 1)
-    window._tp_add_all_button = _make_button("Add all to a new board", lambda: _tp_add_collection(window), True)
+    window._tp_add_all_button = _make_button(
+        "Add entire pack to board", lambda: _tp_add_collection(window), True
+    )
     tools.addWidget(window._tp_add_all_button)
     layout.addLayout(tools)
+
+    status_row = QHBoxLayout()
     window._tp_collection_count = QLabel("")
     window._tp_collection_count.setObjectName("tpMuted")
-    layout.addWidget(window._tp_collection_count)
+    status_row.addWidget(window._tp_collection_count, 1)
     window._tp_retry_gallery_button = _make_button(
-        "↻ Retry unavailable images", lambda: _tp_start_thumbnail_loader(window)
+        "Retry failed images", lambda: _tp_start_thumbnail_loader(window), False, True
     )
-    layout.addWidget(window._tp_retry_gallery_button)
+    window._tp_retry_gallery_button.setVisible(False)
+    status_row.addWidget(window._tp_retry_gallery_button)
+    layout.addLayout(status_row)
+
     window._tp_collection_credit = QLabel("")
     window._tp_collection_credit.setObjectName("tpMuted")
     window._tp_collection_credit.setOpenExternalLinks(True)
     layout.addWidget(window._tp_collection_credit)
+
     window._tp_thumbnail_labels = {}
     window._tp_thumbnail_thread = None
+    window._tp_collection_generation = 0
     grid_host = QWidget()
     window._tp_collection_grid = QGridLayout(grid_host)
     window._tp_collection_grid.setContentsMargins(0, 0, 0, 0)
-    window._tp_collection_grid.setHorizontalSpacing(10)
-    window._tp_collection_grid.setVerticalSpacing(10)
+    window._tp_collection_grid.setHorizontalSpacing(12)
+    window._tp_collection_grid.setVerticalSpacing(12)
     layout.addWidget(grid_host)
+    window._tp_collection_empty = QLabel("No characters match that search.")
+    window._tp_collection_empty.setObjectName("tpMuted")
+    window._tp_collection_empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    window._tp_collection_empty.setMinimumHeight(100)
+    layout.addWidget(window._tp_collection_empty)
+    window._tp_collection_empty.hide()
     layout.addStretch(1)
     return page
-
 
 def _tp_open_collection(window, key):
     window._tp_collection_key = key
@@ -1412,6 +1569,7 @@ def _tp_open_collection(window, key):
 
 
 def _tp_render_collection(window, query=""):
+    window._tp_collection_generation = getattr(window, "_tp_collection_generation", 0) + 1
     window._tp_thumbnail_failures = 0
     grid = window._tp_collection_grid
     while grid.count():
@@ -1423,24 +1581,31 @@ def _tp_render_collection(window, query=""):
     _title, universe, entries = _collection_data(getattr(window, "_tp_collection_key", "minecraft"))
     q = str(query or "").casefold().strip()
     matches = [(name, kind) for name, kind in entries if q in name.casefold() or q in kind.casefold()]
-    window._tp_collection_count.setText(f"{len(matches)} characters · Loading character artwork…")
+    window._tp_collection_count.setText(
+        f"{len(matches)} characters" + (" · loading artwork" if matches else "")
+    )
     retry_button = getattr(window, "_tp_retry_gallery_button", None)
     if retry_button is not None:
-        retry_button.setVisible(True)
+        retry_button.setVisible(False)
+    empty = getattr(window, "_tp_collection_empty", None)
+    if empty is not None:
+        empty.setVisible(not matches)
+
+    scroll = getattr(window, "_tp_collection_scroll", None)
+    viewport_width = scroll.viewport().width() if scroll is not None else 900
+    columns = max(2, min(5, int(max(420, viewport_width) // 205)))
+
     for index, (name, kind) in enumerate(matches):
         card = QFrame()
         card.setObjectName("tpCharacterCard")
         card_layout = QVBoxLayout(card)
-        card_layout.setContentsMargins(12, 12, 12, 12)
-        card_layout.setSpacing(7)
+        card_layout.setContentsMargins(10, 10, 10, 10)
+        card_layout.setSpacing(6)
 
         picture = QLabel(name[:1].upper())
         picture.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        picture.setFixedSize(100, 100)
-        picture.setStyleSheet(
-            "background:#252d42; border:1px solid #3c4967; border-radius:14px; "
-            "color:#c9bcff; font-size:28pt; font-weight:950;"
-        )
+        picture.setFixedSize(88, 88)
+        picture.setObjectName("tpCharacterPlaceholder")
         picture.setScaledContents(False)
         card_layout.addWidget(picture, 0, Qt.AlignmentFlag.AlignCenter)
         image_key = f"{getattr(window, '_tp_collection_key', 'minecraft')}:{name}"
@@ -1448,18 +1613,22 @@ def _tp_render_collection(window, query=""):
 
         name_label = QLabel(name)
         name_label.setObjectName("tpCharacterName")
+        name_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        name_label.setWordWrap(True)
         card_layout.addWidget(name_label)
         kind_label = QLabel(kind)
         kind_label.setObjectName("tpCharacterKind")
         kind_label.setWordWrap(True)
+        kind_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         card_layout.addWidget(kind_label)
         actions = QHBoxLayout()
-        actions.addWidget(_make_button("＋ Add", lambda checked=False, n=name: _tp_add_character(window, n), True))
-        actions.addWidget(_make_button("Find art ↗", lambda checked=False, n=name: _tp_find_art(window, n)))
+        actions.setSpacing(6)
+        actions.addWidget(_make_button("Add", lambda checked=False, n=name: _tp_add_character(window, n), True, True))
+        actions.addWidget(_make_button("Find art", lambda checked=False, n=name: _tp_find_art(window, n), False, True))
         card_layout.addLayout(actions)
-        grid.addWidget(card, index // 3, index % 3)
-    QTimer.singleShot(0, lambda: _tp_start_thumbnail_loader(window))
+        grid.addWidget(card, index // columns, index % columns)
 
+    QTimer.singleShot(0, lambda: _tp_start_thumbnail_loader(window))
 
 def _tp_thumbnail_jobs(window):
     key = getattr(window, "_tp_collection_key", "minecraft")
@@ -1508,6 +1677,8 @@ def _tp_show_thumbnail(window, image_key, payload):
 
 
 def _tp_start_thumbnail_loader(window):
+    if getattr(window, "_tp_closing_after_gallery", False):
+        return
     jobs = _tp_thumbnail_jobs(window)
     if not jobs:
         return
@@ -1517,7 +1688,7 @@ def _tp_start_thumbnail_loader(window):
         return
     cache_dir = Path.home() / ".tierpop" / "gallery_cache"
     thread = QThread(window)
-    worker = GalleryThumbnailLoader(jobs, cache_dir)
+    worker = GalleryThumbnailLoader(jobs, cache_dir, getattr(window, "_tp_collection_generation", 0))
     worker.moveToThread(thread)
     thread.started.connect(worker.run)
     receiver = GalleryThumbnailReceiver(window, window)
@@ -1528,12 +1699,17 @@ def _tp_start_thumbnail_loader(window):
     thread.finished.connect(worker.deleteLater)
     def finish_thumbnail_thread():
         window._tp_thumbnail_thread = None
+        window._tp_thumbnail_worker = None
+        if getattr(window, "_tp_closing_after_gallery", False):
+            window._tp_thumbnail_reload_pending = False
+            return
         if getattr(window, "_tp_thumbnail_reload_pending", False):
             window._tp_thumbnail_reload_pending = False
             _tp_start_thumbnail_loader(window)
     thread.finished.connect(finish_thumbnail_thread)
     thread.finished.connect(thread.deleteLater)
     window._tp_thumbnail_thread = thread
+    window._tp_thumbnail_worker = worker
     thread.start()
 
 
@@ -1570,28 +1746,35 @@ def _tp_import_images(window):
 
 def _build_design(window):
     page, layout = _make_scroll_page()
-    _page_header(layout, "Make it yours", "Design Studio", "Your design controls live right here in TierPOP. No popup window. No hunting through menus.")
+    _page_header(
+        layout, "Appearance", "Design Studio",
+        "Adjust the editor to suit the way you work. Changes apply to the current and future boards.",
+    )
     card = QFrame()
     card.setObjectName("tpSurface")
     form = QGridLayout(card)
-    form.setContentsMargins(22, 20, 22, 20)
-    form.setHorizontalSpacing(18)
-    form.setVerticalSpacing(16)
+    form.setContentsMargins(18, 18, 18, 18)
+    form.setHorizontalSpacing(22)
+    form.setVerticalSpacing(12)
 
     def label(text):
         item = QLabel(text)
-        item.setStyleSheet("font-weight: 800; color: #e9eaf3;")
+        item.setObjectName("tpSection")
         return item
 
     window._tp_theme_combo = QComboBox()
     window._tp_theme_combo.setObjectName("tpControl")
     window._tp_theme_combo.addItems(["Dark", "Light"])
-    window._tp_theme_combo.setCurrentText("Light" if getattr(window, "_current_theme", "dark") == "light" else "Dark")
+    window._tp_theme_combo.setCurrentText(
+        "Light" if getattr(window, "_current_theme", "dark") == "light" else "Dark"
+    )
     window._tp_preset_combo = QComboBox()
     window._tp_preset_combo.setObjectName("tpControl")
     window._tp_preset_combo.addItems(list(DARK_PALETTES.keys()))
     current_preset = window._design_config.get("preset", "Claude warm")
-    window._tp_preset_combo.setCurrentText(current_preset if current_preset in DARK_PALETTES else "Claude warm")
+    window._tp_preset_combo.setCurrentText(
+        current_preset if current_preset in DARK_PALETTES else "Claude warm"
+    )
     window._tp_font_combo = QComboBox()
     window._tp_font_combo.setObjectName("tpControl")
     window._tp_font_combo.addItems(["Figtree", "Segoe UI", "Arial", "Inter", "Verdana"])
@@ -1622,27 +1805,35 @@ def _build_design(window):
         form.addWidget(label(title), row * 2, col)
         form.addWidget(control, row * 2 + 1, col)
 
+    divider = QFrame()
+    divider.setFrameShape(QFrame.Shape.HLine)
+    form.addWidget(divider, 6, 0, 1, 2)
+
     preview = QFrame()
-    preview.setObjectName("tpFeatureCard")
-    preview.setMinimumHeight(90)
+    preview.setObjectName("tpListRow")
+    preview.setMinimumHeight(74)
     p_layout = QHBoxLayout(preview)
-    p_layout.addWidget(QLabel("S"), 0)
-    preview_text = QLabel("Your tier list, but with taste.")
+    p_layout.setContentsMargins(14, 10, 14, 10)
+    swatch = QLabel("S")
+    swatch.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    swatch.setFixedSize(36, 36)
+    swatch.setStyleSheet("background:#b7b18f; color:#282720; border-radius:6px; font-size:16pt; font-weight:800;")
+    p_layout.addWidget(swatch)
+    preview_text = QLabel("Sample tier row")
     preview_text.setObjectName("tpCardTitle")
     p_layout.addWidget(preview_text, 1)
-    form.addWidget(preview, 6, 0, 1, 2)
+    preview_meta = QLabel("Preview")
+    preview_meta.setObjectName("tpMeta")
+    p_layout.addWidget(preview_meta)
+    form.addWidget(preview, 7, 0, 1, 2)
 
-    apply_button = _make_button("Apply design", lambda: _tp_apply_design(window), True)
-    reset_button = _make_button("Reset controls", lambda: _tp_reset_design_controls(window))
-    form.addWidget(apply_button, 7, 0)
-    form.addWidget(reset_button, 7, 1)
+    apply_button = _make_button("Apply changes", lambda: _tp_apply_design(window), True)
+    reset_button = _make_button("Reset defaults", lambda: _tp_reset_design_controls(window), False)
+    form.addWidget(apply_button, 8, 0)
+    form.addWidget(reset_button, 8, 1)
     layout.addWidget(card)
-    hint = QLabel("Tip: change the preset and hit Apply. Your next saved project keeps these design settings.")
-    hint.setObjectName("tpMuted")
-    layout.addWidget(hint)
     layout.addStretch(1)
     return page
-
 
 def _tp_reset_design_controls(window):
     window._tp_theme_combo.setCurrentText("Dark")
@@ -1701,27 +1892,29 @@ def _guide_card(number, title, body, shortcut=""):
 
 def _build_guide(window):
     page, layout = _make_scroll_page()
-    _page_header(layout, "No manual? Now there is one.", "The TierPOP field guide.", "A quick tour from blank board to extremely confident opinion.")
+    _page_header(
+        layout, "Help", "Quick Guide",
+        "The essentials for building, sorting and exporting a tier list.",
+    )
     layout.addWidget(_guide_card(
         "↻", "Check for updates",
-        "Use Check for updates in the left sidebar or on Home to check GitHub Releases immediately. TierPOP also checks automatically every ten days when an update check is due."
+        "Use Check for updates in the left sidebar or on Home to check GitHub Releases. TierPOP also checks automatically when an update is due."
     ))
     steps = [
-        ("01", "Start with a board or a POP pack", "Home has ready-made Minecraft, Palworld, and game-character packs. Choose one to load its character names, or hit New blank tier list to start with an empty board."),
-        ("02", "Add your images", "In Editor, press Add images or drag image files from File Explorer into Unranked. You can also add text tiles, paste images, or import a whole folder."),
-        ("03", "Create and edit tiers", "Press Add tier. Click a tier's label to rename it and change its color. Use the arrows to move tiers and the × button to remove one."),
-        ("04", "Rank with drag and drop", "Grab a tile and drag it into a tier. Hold Ctrl while clicking to multi-select; hold Shift to select a range. Right-click a tile for more actions. Dropped tiles animate into place."),
-        ("05", "Change tile size", "Use the Zoom slider above the board, or hold Ctrl and roll the mouse wheel over the editor. The size is saved automatically."),
-        ("06", "Make it look good", "Open Design Studio in the left sidebar. Change the theme, palette, font, image fit, corners, and borders, then press Apply design. It stays inside the app."),
-        ("07", "Save and export", "Save project stores an editable .tierpop file. Save as template keeps a reusable layout. Export PNG creates a picture you can share."),
-        ("08", "Fix your mistakes", "Undo and Redo are in the editor toolbar. Ctrl+Z undoes; Ctrl+Y redoes. Ctrl+S saves, Ctrl+O opens, Ctrl+A selects all, and Escape clears selection."),
+        ("01", "Start a board", "Choose New board for an empty list, or open a starter pack from POP Library."),
+        ("02", "Add items", "Use Add images, add text, paste an image, or drag files from File Explorer into Unranked."),
+        ("03", "Create tiers", "Add a tier, rename its label, change its color, and move tiers with the arrow controls."),
+        ("04", "Rank items", "Drag tiles into a tier. Ctrl-click selects multiple items; Shift-click selects a range. Right-click for item actions."),
+        ("05", "Adjust tile size", "Use the size control above the board, or hold Ctrl while scrolling over the editor."),
+        ("06", "Change appearance", "Open Design Studio to change the interface theme, palette, font, image fit, corners and borders."),
+        ("07", "Save and export", "Save an editable .tierpop project, save a reusable template, or export the finished board as PNG."),
+        ("08", "Undo mistakes", "Use Undo and Redo, or Ctrl+Z and Ctrl+Y. Ctrl+S saves, Ctrl+O opens, Ctrl+A selects all."),
     ]
     for number, title, body in steps:
         layout.addWidget(_guide_card(number, title, body))
-    layout.addWidget(_make_button("Okay, let's rank things →", lambda: _set_page(window, "board"), True), 0, Qt.AlignmentFlag.AlignLeft)
+    layout.addWidget(_make_button("Open editor", lambda: _set_page(window, "board"), True), 0, Qt.AlignmentFlag.AlignLeft)
     layout.addStretch(1)
     return page
-
 
 def _install_zoom_controls(window, editor_page):
     scale = normalize_scale(window.settings.value("ui/tile_scale", 1.0))
@@ -1890,13 +2083,12 @@ def install(namespace):
     tile_cls = namespace["ItemTile"]
     drop_cls = namespace["DropZone"]
     old_build_ui = window_cls._build_ui
-    old_open_design = window_cls.open_design_studio
-    old_open_library = window_cls.open_image_library
     old_move_items = window_cls.move_items
     old_new_board = window_cls.new_board
     old_load_project = window_cls._load_project_file
     old_set_theme = window_cls.set_theme
     old_set_tile_size = window_cls.set_tile_size
+    old_close_event = window_cls.closeEvent
     old_apply_size = tile_cls.apply_size
     old_mouse_move = tile_cls.mouseMoveEvent
 
@@ -1933,13 +2125,20 @@ def install(namespace):
         app = QApplication.instance()
         if app:
             app.installEventFilter(self)
+        app = QApplication.instance()
+        if app:
+            self.set_theme(getattr(self, "_current_theme", "dark"), persist=False)
         _set_page(self, "home", animate=False)
 
     def set_theme(self, theme, persist=True):
         result = old_set_theme(self, theme, persist)
         app = QApplication.instance()
         if app:
-            app.setStyleSheet(app.styleSheet() + REDESIGN_QSS)
+            if app.property("_tierpop_base_stylesheet") is None:
+                app.setProperty("_tierpop_base_stylesheet", app.styleSheet())
+            base = str(app.property("_tierpop_base_stylesheet") or "")
+            overlay = LIGHT_REDESIGN_QSS if str(theme).lower() == "light" else REDESIGN_QSS
+            app.setStyleSheet((base + "\n" + overlay).strip())
         return result
 
     def set_tile_size(self, size, persist=True):
@@ -1947,6 +2146,30 @@ def install(namespace):
         if hasattr(self, "tile_scale"):
             _tp_set_tile_scale(self, self.tile_scale, persist=False)
         return result
+
+    def close_event(self, event):
+        thread = getattr(self, "_tp_thumbnail_thread", None)
+        if thread is not None and thread.isRunning():
+            self._tp_closing_after_gallery = True
+            self._tp_thumbnail_reload_pending = False
+            worker = getattr(self, "_tp_thumbnail_worker", None)
+            if worker is not None:
+                worker.cancel()
+            thread.requestInterruption()
+            # quit() is thread-safe; the worker returns after its active request
+            # reaches the short network timeout, then the QThread exits cleanly.
+            thread.quit()
+            if not thread.wait(8000):
+                # Never destroy a running QThread. Keep the window alive and
+                # finish closing when the worker eventually exits.
+                if not getattr(self, "_tp_close_waiting_for_gallery", False):
+                    self._tp_close_waiting_for_gallery = True
+                    thread.finished.connect(self.close)
+                event.ignore()
+                return
+            self._tp_thumbnail_thread = None
+            self._tp_thumbnail_worker = None
+        old_close_event(self, event)
 
     def event_filter(self, watched, event):
         if (
@@ -2038,6 +2261,7 @@ def install(namespace):
     window_cls.set_theme = set_theme
     window_cls.set_tile_size = set_tile_size
     window_cls.eventFilter = event_filter
+    window_cls.closeEvent = close_event
     window_cls.open_design_studio = open_design
     window_cls.open_image_library = open_library
     window_cls.new_board = new_board

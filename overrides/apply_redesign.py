@@ -21,7 +21,7 @@ def main() -> None:
 
     main_file = APP / "main.py"
     source = main_file.read_text(encoding="utf-8")
-    source = source.replace('APP_VERSION = "0.5.1"', 'APP_VERSION = "0.7.1"', 1)
+    source = source.replace('APP_VERSION = "0.5.1"', 'APP_VERSION = "0.8.0"', 1)
 
     needle = "def main():\n    app = QApplication(sys.argv)\n"
     replacement = (
@@ -38,48 +38,49 @@ def main() -> None:
 
     main_file.write_text(source, encoding="utf-8")
 
-    version_note = """## v0.7.1 features
+    version_note = """## v0.8.0 features
 
-### A proper app, not one lonely screen
-- New home screen with Minecraft Characters POP, Palworld Pals POP, and Game Characters POP collections
-- In-app navigation for Home, Editor, Design Studio, POP Library, and the Quick Guide
-- Character collections with search, Add to board, and Find artwork actions
-- All 288 Palworld Pals plus Minecraft mob thumbnails, loaded on demand in the background and cached locally
-- Artwork sources are credited in the app: PalDB.gg and mc-api; only cards on screen are fetched
-- Embedded Design Studio; no separate modal window
-- Emoji Studio: import image emojis or create emoji artwork from short text, then add them to the board
-- Seven new palettes: Dracula, Catppuccin Mocha, Nord, Cyberpunk, Ocean, Forest, and Rose Pine
-- Gallery downloads now validate image bytes before caching, retry failed requests, and show visible unavailable-image states
-- Retry control for failed gallery previews; unsupported Minecraft fan characters remain available through Find art
-- Visible updater actions on Home and in the sidebar, plus scheduled checks every ten days
+### A more considered desktop interface
+- Rebuilt Home and POP Library around compact, useful collection rows and clear actions
+- Reworked navigation, spacing, typography, controls, and collection browsing
+- Added matching light and dark interface styles for the redesigned pages
+- Removed ornamental shadows, oversized hero cards, and decorative copy in favor of a quieter desktop layout
+- Kept the existing editor, project format, and ranking workflow intact
 
-### Better ranking tools
-- Animated drag previews and drop transitions
-- Tile-size slider plus Ctrl + mouse-wheel zoom
-- Visible guide with beginner steps, tips, and shortcuts
-- Refreshed dark interface, navigation, collection cards, and page transitions
+### Reliability fixes
+- Fixed the missing Qt drag dependency so tile dragging can start correctly
+- Prevented theme changes from stacking duplicate application stylesheets
+- Made Light mode apply to the redesigned pages instead of leaving them dark
+- Added collection-generation checks so stale gallery workers cannot overwrite the current search results
+- Kept failed-image retry controls hidden until an image actually fails
+
+### Existing tools retained
+- Visible manual update checks and scheduled update checks
+- Emoji Studio and seven additional color presets
+- Gallery image validation, retry support, and local caching
+- Continuous tile sizing, drag feedback, and animated drop transitions
 
 """
-
     readme_file = APP / "README.md"
     readme_text = readme_file.read_text(encoding="utf-8")
-    if "## v0.6.0 features" not in readme_text:
+    if "## v0.8.0 features" not in readme_text:
         readme_file.write_text(version_note + readme_text, encoding="utf-8")
 
     changelog_file = APP / "CHANGELOG.md"
     changelog_text = changelog_file.read_text(encoding="utf-8")
-    if "v0.7.1" not in changelog_text:
+    if "v0.8.0" not in changelog_text:
         changelog_file.write_text(
-            "## 0.7.1 - Visible updater controls\n\n"
-            "- Exposed manual Check for updates actions on Home and in the sidebar.\n"
-            "- Kept scheduled checks and SHA-256-verified GitHub release downloads enabled.\n"
+            "## 0.8.0 - Desktop UI rebuild and reliability fixes\n\n"
+            "- Rebuilt Home, POP Library and collection browsing around a more compact desktop layout.\n"
+            "- Added consistent Light and Dark styling and prevented duplicate global stylesheets.\n"
+            "- Fixed the tile-drag import and ignored stale gallery results after searches change.\n"
             "\n"
             + changelog_text,
             encoding="utf-8",
         )
 
-    print("Applied TierPOP v0.7.1 UI overlay.")
-    print("Added: Emoji Studio, 7 themes, gallery validation/retry, visible updater controls, plus the in-app redesign.")
+    print("Applied TierPOP v0.8.0 desktop UI and reliability overlay.")
+    print("Added: desktop UI rebuild, theme consistency, safer gallery updates, drag fix, updater controls and Emoji Studio.")
 
 
 if __name__ == "__main__":
