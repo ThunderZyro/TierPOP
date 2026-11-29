@@ -963,7 +963,7 @@ class GalleryThumbnailLoader(QObject):
                 cache_file.unlink(missing_ok=True)
 
             headers = {
-                "User-Agent": "TierPOP/0.7.0 (desktop character gallery)",
+                "User-Agent": "TierPOP/0.8.0 (desktop character gallery)",
                 "Accept": "image/avif,image/webp,image/png,image/jpeg,image/*;q=0.9,*/*;q=0.5",
             }
             if parsed.hostname == "cdn.paldb.cc":
@@ -1043,6 +1043,10 @@ QFrame#tpListRow:hover { background: #282d34; border-color: #565d68; }
 QFrame#tpQuickStart { background: #252a32; border-color: #414854; }
 QLabel#tpCardTitle { color: #f1f0ec; font-size: 12pt; font-weight: 700; }
 QLabel#tpCardText { color: #a5aab2; font-size: 9pt; }
+QLabel#tpCollectionMark { background: #343a43; color: #e2ddcc; border-radius: 7px; font-size: 10pt; font-weight: 800; }
+QLabel#tpCharacterPlaceholder { background: #343a43; color: #e2ddcc; border: 1px solid #4b525d; border-radius: 7px; font-size: 23pt; font-weight: 700; }
+QFrame#tpSidebarFooter { background: #1b1e23; border: 1px solid #363c45; border-radius: 8px; }
+QFrame#tpSidebarDivider { color: #363c45; }
 QFrame#tpCharacterCard { background: #22262c; border: 1px solid #383e47; border-radius: 8px; }
 QFrame#tpCharacterCard:hover { background: #282d34; border-color: #666d78; }
 QLabel#tpCharacterName { color: #f0efeb; font-weight: 700; }
@@ -1091,6 +1095,10 @@ QFrame#tpListRow:hover { background: #f7f7f7; border-color: #bfc3c9; }
 QFrame#tpQuickStart { background: #f8f8f6; border-color: #d4d5d2; }
 QLabel#tpCardTitle { color: #25282d; font-size: 12pt; font-weight: 700; }
 QLabel#tpCardText { color: #626a74; font-size: 9pt; }
+QLabel#tpCollectionMark { background: #e7e8e9; color: #40464e; border-radius: 7px; font-size: 10pt; font-weight: 800; }
+QLabel#tpCharacterPlaceholder { background: #eceef0; color: #565c65; border: 1px solid #d5d8dc; border-radius: 7px; font-size: 23pt; font-weight: 700; }
+QFrame#tpSidebarFooter { background: #e1e3e5; border: 1px solid #d0d3d6; border-radius: 8px; }
+QFrame#tpSidebarDivider { color: #d2d5d8; }
 QFrame#tpCharacterCard { background: #ffffff; border: 1px solid #d8dade; border-radius: 8px; }
 QFrame#tpCharacterCard:hover { background: #fafafa; border-color: #b9bec6; }
 QLabel#tpCharacterName { color: #25282d; font-weight: 700; }
