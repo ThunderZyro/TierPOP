@@ -37,9 +37,43 @@ def main() -> None:
         source = source.replace(needle, replacement, 1)
 
     main_file.write_text(source, encoding="utf-8")
+
+    version_note = """## v0.6.0 features
+
+### A proper app, not one lonely screen
+- New home screen with Minecraft Characters POP, Palworld Pals POP, and Game Characters POP collections
+- In-app navigation for Home, Editor, Design Studio, POP Library, and the Quick Guide
+- Character collections with search, Add to board, and Find artwork actions
+- Embedded Design Studio; no separate modal window
+
+### Better ranking tools
+- Animated drag previews and drop transitions
+- Tile-size slider plus Ctrl + mouse-wheel zoom
+- Visible guide with beginner steps, tips, and shortcuts
+- Refreshed dark interface, navigation, collection cards, and page transitions
+
+"""
+
+    readme_file = APP / "README.md"
+    readme_text = readme_file.read_text(encoding="utf-8")
+    if "## v0.6.0 features" not in readme_text:
+        readme_file.write_text(version_note + readme_text, encoding="utf-8")
+
+    changelog_file = APP / "CHANGELOG.md"
+    changelog_text = changelog_file.read_text(encoding="utf-8")
+    if "v0.6.0" not in changelog_text:
+        changelog_file.write_text(
+            "## v0.6.0 - In-app redesign\\n\\n"
+            "- Rebuilt the app around a home screen, in-app pages, character collections, and a built-in guide.\\n"
+            "- Added animated drag-and-drop, continuous tile zoom, and an embedded Design Studio.\\n\\n"
+            + changelog_text,
+            encoding="utf-8",
+        )
+
     print("Applied TierPOP v0.6.0 UI overlay.")
     print("Added: Home, POP collections, embedded Design Studio, Guide, animated drag, Ctrl+wheel zoom.")
 
 
 if __name__ == "__main__":
     main()
+
