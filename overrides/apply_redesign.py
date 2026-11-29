@@ -16,7 +16,7 @@ def main() -> None:
 
     # The executable contains a stable launcher/runtime; changing app code is
     # handled by the external Content folder and its small release asset.
-    for filename in ("tierpop_redesign.py", "updater_content.py", "launcher.py"):
+    for filename in ("tierpop_redesign.py", "launcher.py"):
         shutil.copy2(OVERRIDES / filename, APP / filename)
 
     for filename in ("test_redesign.py", "test_content_updater.py"):
@@ -27,7 +27,6 @@ def main() -> None:
     main_file = APP / "main.py"
     source = main_file.read_text(encoding="utf-8")
     source = source.replace('APP_VERSION = "0.5.1"', 'APP_VERSION = "0.9.0"', 1)
-    source = source.replace("from updater import UpdateManager", "from updater_content import UpdateManager", 1)
 
     old_resource_path = '''def resource_path(relative_path: str) -> Path:
     """Resolve bundled assets in source runs and PyInstaller one-file builds."""
