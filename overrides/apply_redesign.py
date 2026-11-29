@@ -21,7 +21,7 @@ def main() -> None:
 
     main_file = APP / "main.py"
     source = main_file.read_text(encoding="utf-8")
-    source = source.replace('APP_VERSION = "0.5.1"', 'APP_VERSION = "0.7.0"', 1)
+    source = source.replace('APP_VERSION = "0.5.1"', 'APP_VERSION = "0.7.1"', 1)
 
     needle = "def main():\n    app = QApplication(sys.argv)\n"
     replacement = (
@@ -38,7 +38,7 @@ def main() -> None:
 
     main_file.write_text(source, encoding="utf-8")
 
-    version_note = """## v0.7.0 features
+    version_note = """## v0.7.1 features
 
 ### A proper app, not one lonely screen
 - New home screen with Minecraft Characters POP, Palworld Pals POP, and Game Characters POP collections
@@ -68,9 +68,9 @@ def main() -> None:
 
     changelog_file = APP / "CHANGELOG.md"
     changelog_text = changelog_file.read_text(encoding="utf-8")
-    if "v0.7.0" not in changelog_text:
+    if "v0.7.1" not in changelog_text:
         changelog_file.write_text(
-            "## 0.7.0 - Emoji Studio, gallery fixes, and themes\n\n"
+            "## 0.7.1 - Visible updater controls\n\n"
             "- Added a local Emoji Studio with image imports, text-created emoji art, search, and add-to-board actions.\n"
             "- Added Dracula, Catppuccin Mocha, Nord, Cyberpunk, Ocean, Forest, and Rose Pine themes.\n"
             "- Validated gallery image payloads before caching, added retries and visible failure states, and reduced concurrent downloads.\n\n"
@@ -78,7 +78,7 @@ def main() -> None:
             encoding="utf-8",
         )
 
-    print("Applied TierPOP v0.7.0 UI overlay.")
+    print("Applied TierPOP v0.7.1 UI overlay.")
     print("Added: Emoji Studio, 7 themes, gallery validation/retry, visible updater controls, plus the in-app redesign.")
 
 
