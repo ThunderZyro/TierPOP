@@ -1,0 +1,47 @@
+name: Inspect TierPOP UI source
+on:
+  push:
+    branches: [redesign/in-app-experience]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reconstruct app source
+        shell: bash
+        run: |
+          python - <<'PY'
+          import base64, hashlib, zipfile
+          from pathlib import Path
+          root=Path("source")
+          chunks=[]
+          indices=sorted({int(p.stem.split('_')[-1]) for p in (root/'chunks').glob('part_*.b64')} | {int(p.name.split('_')[-1]) for p in (root/'fragments').glob('part_*')})
+          for i in indices:
+              full=root/'chunks'/f"part_{i:03d}.b64"
+              if full.exists(): chunks.append(full.read_text().strip())
+              else: chunks.append("".join(p.read_text().strip() for p in sorted((root/'fragments'/f"part_{i:03d}").glob("*.b64"))))
+          archive=base64.b64decode("".join(chunks),validate=True)
+          print("SOURCE_ARCHIVE",len(archive),hashlib.sha256(archive).hexdigest())
+          with zipfile.ZipFile(__import__('io').BytesIO(archive)) as z: z.extractall("unpacked")
+          app=Path("unpacked/TierPOP")
+          print("FILES")
+          for p in sorted(app.rglob("*")):
+              if p.is_file(): print(p.relative_to(app),p.stat().st_size)
+          print("MAIN UI ANCHORS")
+          main=(app/"main.py").read_text(encoding="utf-8").splitlines()
+          markers=("class TierPOPWindow","def _build_ui","def _build_menu","def open_image_library","def open_design_studio","def _rebuild_rows","def set_tile_size","class ItemTile","class TierRow","class DropZone","def main(")
+          for marker in markers:
+              indexes=[i for i,line in enumerate(main) if marker in line]
+              for i in indexes:
+                  print(f"\n--- main.py:{i+1} {marker} ---")
+                  for j in range(max(0,i-6),min(len(main),i+65)): print(f"{j+1}: {main[j]}")
+          print("\nFEATURE MODULE KEY CLASSES")
+          feat=(app/"tierpop_features.py").read_text(encoding="utf-8").splitlines()
+          for i,line in enumerate(feat):
+              if line.lstrip().startswith(("class ","def ")):
+                  print(f"{i+1}: {line}")
+          print("\nREQUIREMENTS")
+          print((app/"requirements.txt").read_text())
+          PY
