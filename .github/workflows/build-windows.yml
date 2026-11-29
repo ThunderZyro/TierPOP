@@ -2,7 +2,7 @@ name: Build TierPOP for Windows, Linux and macOS
 
 on:
   push:
-    branches: [main, 'redesign/in-app-experience']
+    branches: [main]
   workflow_dispatch:
 
 permissions:
