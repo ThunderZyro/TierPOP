@@ -139,7 +139,7 @@ class RedesignWindowIntegrationTests(unittest.TestCase):
         self.window.set_theme("light", persist=False)
         light = self.app.styleSheet()
         self.assertIn("#f1f2f3", light)
-        self.assertEqual(light.count("QFrame#tpSidebar"), 1)
+        self.assertEqual(light.count("QFrame#tpSidebar {"), 1)
 
         self.window.set_theme("light", persist=False)
         self.assertEqual(self.app.styleSheet(), light)
@@ -147,7 +147,7 @@ class RedesignWindowIntegrationTests(unittest.TestCase):
         self.window.set_theme("dark", persist=False)
         dark = self.app.styleSheet()
         self.assertIn("#17191d", dark)
-        self.assertEqual(dark.count("QFrame#tpSidebar"), 1)
+        self.assertEqual(dark.count("QFrame#tpSidebar {"), 1)
 
     def test_stale_gallery_progress_is_ignored_after_search_changes(self):
         previous_generation = self.window._tp_collection_generation
