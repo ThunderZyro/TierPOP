@@ -2192,7 +2192,7 @@ def install(namespace):
                 app.setProperty("_tierpop_base_stylesheet", app.styleSheet())
             base = str(app.property("_tierpop_base_stylesheet") or "")
             overlay = LIGHT_REDESIGN_QSS if str(theme).lower() == "light" else REDESIGN_QSS
-            app.setStyleSheet((base + "\\n" + overlay).strip())
+            app.setStyleSheet((base + "\n" + overlay).strip())
         return result
 
     def set_tile_size(self, size, persist=True):
