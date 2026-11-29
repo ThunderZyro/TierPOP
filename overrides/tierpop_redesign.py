@@ -2151,15 +2151,24 @@ def install(namespace):
         thread = getattr(self, "_tp_thumbnail_thread", None)
         if thread is not None and thread.isRunning():
             self._tp_closing_after_gallery = True
+            self._tp_thumbnail_reload_pending = False
             worker = getattr(self, "_tp_thumbnail_worker", None)
             if worker is not None:
                 worker.cancel()
             thread.requestInterruption()
-            if not getattr(self, "_tp_close_waiting_for_gallery", False):
-                self._tp_close_waiting_for_gallery = True
-                thread.finished.connect(self.close)
-            event.ignore()
-            return
+            # quit() is thread-safe; the worker returns after its active request
+            # reaches the short network timeout, then the QThread exits cleanly.
+            thread.quit()
+            if not thread.wait(8000):
+                # Never destroy a running QThread. Keep the window alive and
+                # finish closing when the worker eventually exits.
+                if not getattr(self, "_tp_close_waiting_for_gallery", False):
+                    self._tp_close_waiting_for_gallery = True
+                    thread.finished.connect(self.close)
+                event.ignore()
+                return
+            self._tp_thumbnail_thread = None
+            self._tp_thumbnail_worker = None
         old_close_event(self, event)
 
     def event_filter(self, watched, event):
