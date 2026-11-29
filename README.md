@@ -16,12 +16,13 @@ TierPOP is a free desktop ranking app. Drag characters around, build tiers, and 
 
 ## Inside the app
 
-- **Home page** with big, obvious collection buttons.
+- **Home page** with compact starter-collection rows, direct project actions, and clear navigation.
 - **Editor** with drag-and-drop, multi-select, undo/redo, projects, templates, and PNG export.
 - **Animated ranking** — tiles animate into their new spots after a drop.
 - **Zoom** — use the size slider or hold Ctrl and scroll your mouse wheel.
-- **Design Studio** — a real in-app page for themes, colors, fonts, image fitting, corners, and borders.
+- **Design Studio** — an in-app page for themes, colors, fonts, image fitting, corners, and borders, with matching light and dark interface styling.
 - **Quick Guide** — built-in instructions for the whole app.
+- **Desktop UI** — rebuilt navigation, tighter spacing, restrained colors, and practical collection browsing without oversized decorative cards.
 
 ## Downloads
 
