@@ -16,7 +16,7 @@ def main() -> None:
 
     # The executable contains a stable launcher/runtime; changing app code is
     # handled by the external Content folder and its small release asset.
-    for filename in ("tierpop_redesign.py", "launcher.py"):
+    for filename in ("tierpop_redesign.py", "updater.py", "launcher.py"):
         shutil.copy2(OVERRIDES / filename, APP / filename)
 
     for filename in ("test_redesign.py", "test_content_updater.py"):
