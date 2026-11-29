@@ -1187,6 +1187,7 @@ def _build_home(window):
     actions.addWidget(_make_button("＋  New blank tier list", lambda: _tp_new_board(window), True))
     actions.addWidget(_make_button("How do I use this?", lambda: _set_page(window, "guide")))
     actions.addWidget(_make_button("✿ Custom emojis", lambda: _set_page(window, "emojis")))
+    actions.addWidget(_make_button("↻ Check for updates", lambda: window.update_manager.check_now()))
     actions.addStretch(1)
     layout.addLayout(actions)
     layout.addSpacing(8)
@@ -1261,6 +1262,21 @@ def _build_sidebar(window):
         button.clicked.connect(lambda checked=False, target=key: _set_page(window, target))
         layout.addWidget(button)
         window._tp_nav_buttons[key] = button
+
+    # The redesigned app hides the original menu bar. Keep the updater's
+    # manual action visible here as well as on Home so it never disappears
+    # behind the hidden Help menu.
+    update_button = QPushButton("↻   Check for updates")
+    update_button.setObjectName("tpNav")
+    update_button.setCursor(Qt.CursorShape.PointingHandCursor)
+    update_button.setToolTip("Check GitHub for the latest TierPOP release")
+    update_button.clicked.connect(
+        lambda checked=False: window.update_manager.check_now()
+    )
+    window._tp_update_button = update_button
+    layout.addSpacing(12)
+    layout.addWidget(update_button)
+
     layout.addStretch(1)
     badge = QLabel("MADE FOR VERY IMPORTANT RANKINGS")
     badge.setObjectName("tpLogoSub")
@@ -1685,6 +1701,10 @@ def _guide_card(number, title, body, shortcut=""):
 def _build_guide(window):
     page, layout = _make_scroll_page()
     _page_header(layout, "No manual? Now there is one.", "The TierPOP field guide.", "A quick tour from blank board to extremely confident opinion.")
+    layout.addWidget(_guide_card(
+        "↻", "Check for updates",
+        "Use Check for updates in the left sidebar or on Home to check GitHub Releases immediately. TierPOP also checks automatically every ten days when an update check is due."
+    ))
     steps = [
         ("01", "Start with a board or a POP pack", "Home has ready-made Minecraft, Palworld, and game-character packs. Choose one to load its character names, or hit New blank tier list to start with an empty board."),
         ("02", "Add your images", "In Editor, press Add images or drag image files from File Explorer into Unranked. You can also add text tiles, paste images, or import a whole folder."),
