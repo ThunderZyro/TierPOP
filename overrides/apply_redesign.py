@@ -62,7 +62,7 @@ def main() -> None:
 ### Smaller, content-only updates
 - Kept TierPOP.exe as a stable launcher and moved app modules into a separate Content folder
 - Future updates download and verify TierPOP-Content.zip instead of replacing the executable
-- Existing v0.8.0 installations must install the new launcher once; first launch seeds Content/ from the embedded recovery archive
+- Existing v0.8.0 installations receive the new launcher through their current updater's final full-app download; first launch seeds Content/ from the embedded recovery archive
 - Update installation stages the files, swaps only Content/, and restores the previous folder if the swap fails
 
 ### Existing tools retained
@@ -84,7 +84,7 @@ def main() -> None:
             "- Split the stable launcher from updateable TierPOP app content.\n"
             "- Download and verify TierPOP-Content.zip for normal updates.\n"
             "- Replace only the Content folder after the app exits.\n"
-            "- Include a seed-content migration for existing standalone installs. v0.8.0 users install this launcher once manually because their previous one-file executable cannot run the new migration.\n\n"
+            "- Include a seed-content migration for existing standalone installs. The v0.8.0 updater delivers the new launcher as its final full-app update; later updates are content-only.\n\n"
             + changelog_text,
             encoding="utf-8",
         )
