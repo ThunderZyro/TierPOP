@@ -10,8 +10,8 @@ collections, an embedded design page, a guide, zoom controls, and motion.
 from copy import deepcopy
 import json
 
-from PySide6.QtCore import Qt, QEvent, QPropertyAnimation, QEasingCurve, QTimer, QUrl, QRect, QPoint
-from PySide6.QtGui import QColor, QDesktopServices, QDrag, QMimeData
+from PySide6.QtCore import Qt, QEvent, QPropertyAnimation, QEasingCurve, QTimer, QUrl, QRect, QPoint, QMimeData
+from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QFrame, QGraphicsDropShadowEffect,
     QGraphicsOpacityEffect, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
