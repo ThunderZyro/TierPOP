@@ -527,6 +527,12 @@ def _build_collection(window):
     window._tp_collection_count = QLabel("")
     window._tp_collection_count.setObjectName("tpMuted")
     layout.addWidget(window._tp_collection_count)
+    window._tp_collection_credit = QLabel("")
+    window._tp_collection_credit.setObjectName("tpMuted")
+    window._tp_collection_credit.setOpenExternalLinks(True)
+    layout.addWidget(window._tp_collection_credit)
+    window._tp_thumbnail_labels = {}
+    window._tp_thumbnail_thread = None
     grid_host = QWidget()
     window._tp_collection_grid = QGridLayout(grid_host)
     window._tp_collection_grid.setContentsMargins(0, 0, 0, 0)
@@ -542,10 +548,25 @@ def _tp_open_collection(window, key):
     title, universe, entries = _collection_data(key)
     window._tp_collection_title.setText(title)
     window._tp_collection_eyebrow.setText(f"{universe} / character collection")
-    window._tp_collection_subtitle.setText(f"{len(entries)} picks ready to rank. Add a character as a text tile, or search for artwork and add your own image.")
+    window._tp_collection_subtitle.setText(
+        f"{len(entries)} picks ready to rank. Browse the characters, add your favourites, or add the whole pack."
+    )
+    if key == "palworld":
+        window._tp_collection_credit.setText(
+            'Character data and icons: <a href="https://paldb.gg">PalDB.gg</a> · '
+            'Unofficial fan resource, not affiliated with Pocketpair.'
+        )
+    elif key == "minecraft":
+        window._tp_collection_credit.setText(
+            'Mob previews: <a href="https://skinrender.dev">Skin Render</a> · '
+            'Independent fan renderer, not affiliated with Mojang or Microsoft.'
+        )
+    else:
+        window._tp_collection_credit.setText("Artwork links open Google Images in your browser.")
     window._tp_collection_search.clear()
     _tp_render_collection(window, "")
     _set_page(window, "collection")
+    _tp_start_thumbnail_loader(window)
 
 
 def _tp_render_collection(window, query=""):
@@ -555,19 +576,30 @@ def _tp_render_collection(window, query=""):
         widget = item.widget()
         if widget:
             widget.deleteLater()
+    window._tp_thumbnail_labels = {}
     _title, universe, entries = _collection_data(getattr(window, "_tp_collection_key", "minecraft"))
     q = str(query or "").casefold().strip()
     matches = [(name, kind) for name, kind in entries if q in name.casefold() or q in kind.casefold()]
-    window._tp_collection_count.setText(f"{len(matches)} characters")
+    window._tp_collection_count.setText(f"{len(matches)} characters · Loading official-ish pixels…")
     for index, (name, kind) in enumerate(matches):
         card = QFrame()
         card.setObjectName("tpCharacterCard")
         card_layout = QVBoxLayout(card)
         card_layout.setContentsMargins(12, 12, 12, 12)
-        card_layout.setSpacing(6)
-        icon = QLabel("◇")
-        icon.setStyleSheet("font-size: 20pt; color: #a18afa;")
-        card_layout.addWidget(icon)
+        card_layout.setSpacing(7)
+
+        picture = QLabel(name[:1].upper())
+        picture.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        picture.setFixedSize(100, 100)
+        picture.setStyleSheet(
+            "background:#252d42; border:1px solid #3c4967; border-radius:14px; "
+            "color:#c9bcff; font-size:28pt; font-weight:950;"
+        )
+        picture.setScaledContents(False)
+        card_layout.addWidget(picture, 0, Qt.AlignmentFlag.AlignCenter)
+        image_key = f"{getattr(window, '_tp_collection_key', 'minecraft')}:{name}"
+        window._tp_thumbnail_labels[image_key] = picture
+
         name_label = QLabel(name)
         name_label.setObjectName("tpCharacterName")
         card_layout.addWidget(name_label)
@@ -580,6 +612,65 @@ def _tp_render_collection(window, query=""):
         actions.addWidget(_make_button("Find art ↗", lambda checked=False, n=name: _tp_find_art(window, n)))
         card_layout.addLayout(actions)
         grid.addWidget(card, index // 3, index % 3)
+
+
+def _tp_thumbnail_jobs(window):
+    key = getattr(window, "_tp_collection_key", "minecraft")
+    if key == "palworld":
+        return {
+            f"palworld:{name}": url
+            for name, url in PALWORLD_ICON_URLS.items()
+            if f"palworld:{name}" in window._tp_thumbnail_labels
+        }
+    if key == "minecraft":
+        return {
+            f"minecraft:{name}": url
+            for name, url in MINECRAFT_ICON_URLS.items()
+            if f"minecraft:{name}" in window._tp_thumbnail_labels
+        }
+    return {}
+
+
+def _tp_show_thumbnail(window, image_key, payload):
+    label = getattr(window, "_tp_thumbnail_labels", {}).get(image_key)
+    if label is None or not payload:
+        return
+    image = QImage.fromData(payload)
+    if image.isNull():
+        return
+    pixmap = QPixmap.fromImage(image).scaled(
+        label.size(),
+        Qt.AspectRatioMode.KeepAspectRatio,
+        Qt.TransformationMode.SmoothTransformation,
+    )
+    label.setText("")
+    label.setPixmap(pixmap)
+
+
+def _tp_start_thumbnail_loader(window):
+    jobs = _tp_thumbnail_jobs(window)
+    if not jobs:
+        return
+    existing = getattr(window, "_tp_thumbnail_thread", None)
+    if existing is not None and existing.isRunning():
+        return
+    cache_dir = Path.home() / ".tierpop" / "gallery_cache"
+    thread = QThread(window)
+    worker = GalleryThumbnailLoader(jobs, cache_dir)
+    worker.moveToThread(thread)
+    thread.started.connect(worker.run)
+    worker.imageReady.connect(lambda key, data: _tp_show_thumbnail(window, key, data))
+    worker.progress.connect(
+        lambda done, total: window._tp_collection_count.setText(
+            f"{len(window._tp_thumbnail_labels)} characters · Loading artwork {done}/{total}"
+            if done < total else f"{len(window._tp_thumbnail_labels)} characters · Artwork loaded"
+        )
+    )
+    worker.finished.connect(thread.quit)
+    worker.finished.connect(worker.deleteLater)
+    thread.finished.connect(thread.deleteLater)
+    window._tp_thumbnail_thread = thread
+    thread.start()
 
 
 def _tp_find_art(window, name):
