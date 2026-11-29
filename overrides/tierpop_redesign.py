@@ -144,6 +144,26 @@ MINECRAFT_ICON_URLS = {
 ALLOWED_GALLERY_HOSTS = {"cdn.paldb.cc", "skinrender.dev"}
 
 
+class GalleryThumbnailReceiver(QObject):
+    """GUI-thread receiver for thumbnail bytes and progress updates."""
+
+    def __init__(self, window, parent=None):
+        super().__init__(parent)
+        self.window = window
+
+    @Slot(str, object)
+    def image_ready(self, image_key, payload):
+        _tp_show_thumbnail(self.window, image_key, payload)
+
+    @Slot(int, int)
+    def progress_updated(self, done, total):
+        labels = getattr(self.window, "_tp_thumbnail_labels", {})
+        self.window._tp_collection_count.setText(
+            f"{len(labels)} characters · Loading artwork {done}/{total}"
+            if done < total else f"{len(labels)} characters · Artwork loaded"
+        )
+
+
 class GalleryThumbnailLoader(QObject):
     """Fetch only approved public thumbnail hosts, off the GUI thread."""
 
@@ -660,13 +680,10 @@ def _tp_start_thumbnail_loader(window):
     worker = GalleryThumbnailLoader(jobs, cache_dir)
     worker.moveToThread(thread)
     thread.started.connect(worker.run)
-    worker.imageReady.connect(lambda key, data: _tp_show_thumbnail(window, key, data))
-    worker.progress.connect(
-        lambda done, total: window._tp_collection_count.setText(
-            f"{len(window._tp_thumbnail_labels)} characters · Loading artwork {done}/{total}"
-            if done < total else f"{len(window._tp_thumbnail_labels)} characters · Artwork loaded"
-        )
-    )
+    receiver = GalleryThumbnailReceiver(window, window)
+    window._tp_thumbnail_receiver = receiver
+    worker.imageReady.connect(receiver.image_ready)
+    worker.progress.connect(receiver.progress_updated)
     worker.finished.connect(thread.quit)
     worker.finished.connect(worker.deleteLater)
     thread.finished.connect(lambda: setattr(window, "_tp_thumbnail_thread", None))
