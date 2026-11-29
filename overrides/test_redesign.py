@@ -115,6 +115,9 @@ class RedesignWindowIntegrationTests(unittest.TestCase):
         self.assertEqual(self.window._tp_active_page, "library")
         self.assertIs(self.window._tp_stack.currentWidget(), self.window._tp_pages["library"])
 
+        self.redesign._set_page(self.window, "collection", animate=False)
+        self.assertTrue(self.window._tp_nav_buttons["library"].isChecked())
+
     def test_character_packs_are_available_to_the_landing_page(self):
         minecraft_title, _game, minecraft = _collection_data("minecraft")
         palworld_title, _game, pals = _collection_data("palworld")
