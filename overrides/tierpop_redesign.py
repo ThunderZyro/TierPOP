@@ -586,7 +586,6 @@ def _tp_open_collection(window, key):
     window._tp_collection_search.clear()
     _tp_render_collection(window, "")
     _set_page(window, "collection")
-    _tp_start_thumbnail_loader(window)
 
 
 def _tp_render_collection(window, query=""):
@@ -674,6 +673,7 @@ def _tp_start_thumbnail_loader(window):
         return
     existing = getattr(window, "_tp_thumbnail_thread", None)
     if existing is not None and existing.isRunning():
+        window._tp_thumbnail_reload_pending = True
         return
     cache_dir = Path.home() / ".tierpop" / "gallery_cache"
     thread = QThread(window)
@@ -685,8 +685,13 @@ def _tp_start_thumbnail_loader(window):
     worker.imageReady.connect(receiver.image_ready)
     worker.progress.connect(receiver.progress_updated)
     worker.finished.connect(thread.quit)
-    worker.finished.connect(worker.deleteLater)
-    thread.finished.connect(lambda: setattr(window, "_tp_thumbnail_thread", None))
+    thread.finished.connect(worker.deleteLater)
+    def finish_thumbnail_thread():
+        window._tp_thumbnail_thread = None
+        if getattr(window, "_tp_thumbnail_reload_pending", False):
+            window._tp_thumbnail_reload_pending = False
+            _tp_start_thumbnail_loader(window)
+    thread.finished.connect(finish_thumbnail_thread)
     thread.finished.connect(thread.deleteLater)
     window._tp_thumbnail_thread = thread
     thread.start()
